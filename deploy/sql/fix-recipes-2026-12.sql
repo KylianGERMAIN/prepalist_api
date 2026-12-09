@@ -1,5 +1,6 @@
 -- Nettoyage du catalogue de recettes : doublons d'ingrédients, rayons manquants,
 -- noms, quantités ramenées à une portion, recettes vides remplies.
+-- Ne touche que les recettes du catalogue (user_id IS NULL), jamais celles d'un compte.
 -- Idempotent : chaque étape ne touche que l'état d'avant (ancien nom, ancienne valeur,
 -- lien absent), un second passage ne change rien.
 BEGIN;
@@ -30,17 +31,17 @@ UPDATE ingredients SET name = 'Boîte petits pois carottes' WHERE name = 'Boite 
 UPDATE ingredients SET name = 'Boîte de cassoulet' WHERE name = 'boîte de cassoulet';
 UPDATE ingredients SET name = 'Pain à hot dog' WHERE name = 'pain hot dog';
 
-UPDATE meals SET name = 'Poke bowl au thon' WHERE name = 'Poke bawl';
-UPDATE meals SET name = 'Poulet & pommes de terre' WHERE name = 'Poulet Pomme de terrre';
-UPDATE meals SET name = 'Paupiette au parmesan' WHERE name = 'Paupiette au parmesan ';
-UPDATE meals SET name = 'Petits pois carottes & jambon' WHERE name = 'Petit pois carrotes jambon';
-UPDATE meals SET name = 'Pommes de terre sautées & jambon' WHERE name = 'Pomme de terre sautées et jambon';
-UPDATE meals SET name = 'Croque-monsieur & taboulé' WHERE name = 'croc monsieur taboulé';
-UPDATE meals SET name = 'Nouilles à la viande hachée' WHERE name = 'nouilles viande haché';
-UPDATE meals SET name = 'Tarte chèvre, miel & oignons, salade' WHERE name = 'Tarte salée au chèvre, miel et oignons, avec salade.';
-UPDATE meals SET name = 'Quiche lorraine & riz' WHERE name = 'Quiche lorraine riz';
-UPDATE meals SET name = 'Ha kao & riz' WHERE name = 'Ha Kao riz';
-UPDATE meals SET name = 'Porc à la crème & pâtes' WHERE name = 'Porc à la crème pâte';
+UPDATE meals SET name = 'Poke bowl au thon' WHERE name = 'Poke bawl' AND user_id IS NULL;
+UPDATE meals SET name = 'Poulet & pommes de terre' WHERE name = 'Poulet Pomme de terrre' AND user_id IS NULL;
+UPDATE meals SET name = 'Paupiette au parmesan' WHERE name = 'Paupiette au parmesan ' AND user_id IS NULL;
+UPDATE meals SET name = 'Petits pois carottes & jambon' WHERE name = 'Petit pois carrotes jambon' AND user_id IS NULL;
+UPDATE meals SET name = 'Pommes de terre sautées & jambon' WHERE name = 'Pomme de terre sautées et jambon' AND user_id IS NULL;
+UPDATE meals SET name = 'Croque-monsieur & taboulé' WHERE name = 'croc monsieur taboulé' AND user_id IS NULL;
+UPDATE meals SET name = 'Nouilles à la viande hachée' WHERE name = 'nouilles viande haché' AND user_id IS NULL;
+UPDATE meals SET name = 'Tarte chèvre, miel & oignons, salade' WHERE name = 'Tarte salée au chèvre, miel et oignons, avec salade.' AND user_id IS NULL;
+UPDATE meals SET name = 'Quiche lorraine & riz' WHERE name = 'Quiche lorraine riz' AND user_id IS NULL;
+UPDATE meals SET name = 'Ha kao & riz' WHERE name = 'Ha Kao riz' AND user_id IS NULL;
+UPDATE meals SET name = 'Porc à la crème & pâtes' WHERE name = 'Porc à la crème pâte' AND user_id IS NULL;
 
 -- 3. Ingrédients nouveaux, pour les recettes vides.
 INSERT INTO ingredients (name, default_unit, aisle) VALUES
@@ -90,7 +91,7 @@ INSERT INTO qty_fix VALUES
 
 UPDATE meal_ingredients mi SET quantity = f.quantity, unit = f.unit::unit_enum
 FROM qty_fix f
-JOIN meals m ON m.name = f.meal
+JOIN meals m ON m.name = f.meal AND m.user_id IS NULL
 JOIN ingredients i ON i.name = f.ingredient
 WHERE mi.meal_id = m.id AND mi.ingredient_id = i.id
   AND (mi.quantity IS DISTINCT FROM f.quantity OR mi.unit IS DISTINCT FROM f.unit::unit_enum);
@@ -145,11 +146,42 @@ INSERT INTO fill VALUES
 INSERT INTO meal_ingredients (meal_id, ingredient_id, quantity, unit)
 SELECT m.id, i.id, f.quantity, f.unit::unit_enum
 FROM fill f
-JOIN meals m ON m.name = f.meal
+JOIN meals m ON m.name = f.meal AND m.user_id IS NULL
 JOIN ingredients i ON i.name = f.ingredient
 WHERE NOT EXISTS (
   SELECT 1 FROM meal_ingredients mi WHERE mi.meal_id = m.id AND mi.ingredient_id = i.id
 );
+
+-- 7. Tags des recettes qui n'en ont aucun, pris dans le vocabulaire existant.
+UPDATE meals m SET tags = v.tags
+FROM (VALUES
+  ('Burger maison', ARRAY['convivial']),
+  ('Cordon bleu & pâtes', ARRAY['rapide', 'pâtes']),
+  ('Couscous Rapidos', ARRAY['rapide']),
+  ('Croque-monsieur & taboulé', ARRAY['rapide']),
+  ('Galette Jambon Œuf', ARRAY['rapide']),
+  ('Ha kao & riz', ARRAY['rapide']),
+  ('Nouilles à la viande hachée', ARRAY['rapide']),
+  ('Oeufs au plat', ARRAY['rapide', 'végétarien']),
+  ('Patate douce rotie, haricots, poisson', ARRAY['four', 'poisson']),
+  ('Paupiette au parmesan', ARRAY['mijoté']),
+  ('Petits pois carottes & jambon', ARRAY['rapide']),
+  ('Pizza', ARRAY['rapide', 'four']),
+  ('Poke bowl au thon', ARRAY['rapide', 'froid']),
+  ('Pommes de terre sautées & jambon', ARRAY['rapide']),
+  ('Porc à la crème & pâtes', ARRAY['rapide', 'pâtes']),
+  ('Porc à la crème, champignons et riz', ARRAY['rapide']),
+  ('Poulet & pommes de terre', ARRAY['four']),
+  ('Quesadillas au poulet et fromage', ARRAY['rapide']),
+  ('Quiche au thon', ARRAY['four']),
+  ('Quiche lorraine & riz', ARRAY['four']),
+  ('Ratatouille riz', ARRAY['mijoté', 'végétarien']),
+  ('Semoule saucisse', ARRAY['rapide']),
+  ('Soupe', ARRAY['hiver']),
+  ('Tarte chèvre, miel & oignons, salade', ARRAY['four', 'végétarien']),
+  ('Tomates farcies et riz', ARRAY['four'])
+) AS v(name, tags)
+WHERE m.name = v.name AND m.user_id IS NULL AND cardinality(m.tags) = 0;
 
 -- Les jointures par nom perdent une ligne en silence sur une faute de frappe : on vérifie.
 DO $$
@@ -160,7 +192,7 @@ BEGIN
   WHERE NOT EXISTS (
     SELECT 1 FROM meal_ingredients mi
     JOIN meals m ON m.id = mi.meal_id JOIN ingredients i ON i.id = mi.ingredient_id
-    WHERE m.name = f.meal AND i.name = f.ingredient
+    WHERE m.name = f.meal AND m.user_id IS NULL AND i.name = f.ingredient
   );
   IF missing IS NOT NULL THEN RAISE EXCEPTION 'Liens non créés : %', missing; END IF;
 
@@ -169,7 +201,7 @@ BEGIN
   WHERE NOT EXISTS (
     SELECT 1 FROM meal_ingredients mi
     JOIN meals m ON m.id = mi.meal_id JOIN ingredients i ON i.id = mi.ingredient_id
-    WHERE m.name = f.meal AND i.name = f.ingredient AND mi.quantity = f.quantity
+    WHERE m.name = f.meal AND m.user_id IS NULL AND i.name = f.ingredient AND mi.quantity = f.quantity
   );
   IF missing IS NOT NULL THEN RAISE EXCEPTION 'Quantités non corrigées : %', missing; END IF;
 END $$;
