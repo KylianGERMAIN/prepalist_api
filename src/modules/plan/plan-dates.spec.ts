@@ -1,4 +1,4 @@
-import { lastWeekdayOnOrBefore, today } from './plan-dates';
+import { isWeekend, lastWeekdayOnOrBefore, today } from './plan-dates';
 
 describe('plan-dates', () => {
   describe('today', () => {
@@ -40,5 +40,13 @@ describe('plan-dates', () => {
       expect(lastWeekdayOnOrBefore('2026-07-05', 0)).toBe('2026-07-05');
       expect(lastWeekdayOnOrBefore('2026-07-04', 0)).toBe('2026-06-28');
     });
+  });
+});
+
+describe('isWeekend', () => {
+  it('ne retient que samedi et dimanche, quel que soit le jour de départ', () => {
+    // 2026-06-30 est un mardi : samedi = jour 4, dimanche = jour 5.
+    const days = [0, 1, 2, 3, 4, 5, 6];
+    expect(days.filter((d) => isWeekend('2026-06-30', d))).toEqual([4, 5]);
   });
 });

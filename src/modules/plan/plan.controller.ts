@@ -55,6 +55,19 @@ export class PlanController {
     return this.plan.updateSlot(userId, slotId, dto);
   }
 
+  @Post('slots/:slotId/suggest')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Remplace le repas d’un créneau par un autre, tiré au sort',
+  })
+  @ApiOkResponse({ type: PlanDto })
+  suggest(
+    @CurrentUser('id') userId: string,
+    @Param('slotId', ParseUUIDPipe) slotId: string,
+  ) {
+    return this.plan.suggest(userId, slotId);
+  }
+
   @Post('slots/:slotId/move')
   @HttpCode(200)
   @ApiOperation({
