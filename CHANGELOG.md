@@ -7,6 +7,10 @@ et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Modifié
+
+- **Repas** : un compte ne voit que le catalogue publié et ses propres recettes, dans la liste, les tags, le détail, le planning et le tirage.
+
 ## [0.7.0] - 2026-12-29
 
 ### Ajouté

@@ -50,8 +50,8 @@ export class MealsController {
   @Get('tags')
   @ApiOperation({ summary: 'Tags existants, les plus utilisés en tête' })
   @ApiOkResponse({ type: [TagCountDto] })
-  tags() {
-    return this.meals.tags();
+  tags(@CurrentUser('id') userId: string) {
+    return this.meals.tags(userId);
   }
 
   @Post()
@@ -89,8 +89,11 @@ export class MealsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Supprime un repas (admin uniquement)' })
   @ApiNoContentResponse()
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.meals.remove(id);
+  remove(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.meals.remove(userId, id);
   }
 
   @Patch(':id/state')
