@@ -7,6 +7,14 @@ et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
+### À lire avant de déployer
+
+- **Ordre : l'API d'abord**, le front v0.8.0 ensuite.
+- **Pas de retour à la v0.7.0** dès qu'une recette privée existe : elle la montrerait à tous les comptes. Corriger par une nouvelle version.
+- Deux migrations, jouées au démarrage. Avant, compter les recettes que `1788300000000` publierait ou détacherait de leur auteur.
+
 ### Ajouté
 
 - **Mes recettes** : tout compte crée, modifie et supprime ses propres recettes, privées, 200 au plus. `POST /meals/:id/copy` adapte une recette du catalogue sans la modifier, et `GET /meals?mine=true` ne liste que les siennes. Un admin crée toujours au catalogue, sauf `isPrivate`.
