@@ -49,6 +49,7 @@ describe('Gardes d’autorisation (e2e)', () => {
   // test bronche. Les droits sur `/meals` dépendent de la recette : own-meals.
   it.each([
     ['get', '/meals/pending'],
+    ['get', '/meals/pending/count'],
     ['post', `/meals/${SOME_UUID}/approve`],
     ['post', `/meals/${SOME_UUID}/reject`],
     ['patch', `/ingredients/${SOME_UUID}`],

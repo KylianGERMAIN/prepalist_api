@@ -44,7 +44,7 @@ INSERT INTO ingredients (name, default_unit, aisle) VALUES
   ('Pain panini', 'pièce', 'BAKERY'),
   ('Vodka', 'ml', 'DRINKS'),
   ('Bière', 'ml', 'DRINKS')
-ON CONFLICT (lower(name)) DO NOTHING;
+ON CONFLICT (lower(name)) WHERE user_id IS NULL DO NOTHING;
 
 CREATE TEMP TABLE new_meals (name text, tags text[]) ON COMMIT DROP;
 INSERT INTO new_meals VALUES
@@ -441,7 +441,7 @@ INSERT INTO meal_ingredients (meal_id, ingredient_id, quantity, unit)
 SELECT m.id, i.id, f.quantity, f.unit::unit_enum
 FROM fill f
 JOIN meals m ON m.name = f.meal AND m.user_id IS NULL
-JOIN ingredients i ON i.name = f.ingredient
+JOIN ingredients i ON i.name = f.ingredient AND i.user_id IS NULL
 WHERE NOT EXISTS (
   SELECT 1 FROM meal_ingredients mi WHERE mi.meal_id = m.id AND mi.ingredient_id = i.id
 );

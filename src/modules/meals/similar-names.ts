@@ -7,6 +7,8 @@ const wordsOf = (name: string): Set<string> =>
       .normalize('NFD')
       .replace(/\p{M}/gu, '')
       .toLowerCase()
+      // NFD ne décompose pas la ligature.
+      .replace(/œ/g, 'oe')
       .split(/[^a-z0-9]+/)
       .filter((word) => word.length > 2)
       .map((word) => word.replace(/s$/, '')),

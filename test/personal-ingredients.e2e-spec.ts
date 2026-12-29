@@ -205,6 +205,37 @@ describe('Ingrédients personnels (e2e)', () => {
     expect(await search(alice)).toContain('Tahini');
   });
 
+  it('laisse l’ingrédient à une recette privée que l’admin ne voit pas', async () => {
+    const tahini = await add(alice, 'Tahini');
+    const sesame = await add(admin, 'Purée de sésame');
+    const hidden = await createMeal(alice, [
+      line(tahini.id, 1, 'c.à.s'),
+      line(sesame.id, 20),
+    ]);
+    const meal = await createMeal(alice, [line(tahini.id, 50)]);
+    await setPending(meal.id);
+
+    await call(admin, 'post', `/ingredients/${tahini.id}/replace`, 200, {
+      ingredientId: sesame.id,
+    });
+
+    const idsOf = async (id: string) =>
+      (
+        await call<{ ingredients: { ingredientId: string }[] }>(
+          alice,
+          'get',
+          `/meals/${id}`,
+          200,
+        )
+      ).ingredients.map((mi) => mi.ingredientId);
+    expect(await idsOf(meal.id)).toEqual([sesame.id]);
+    expect((await idsOf(hidden.id)).sort()).toEqual(
+      [tahini.id, sesame.id].sort(),
+    );
+  });
+
+  it('refuse un nom fait d’espaces', () => add(alice, '   ', 400));
+
   it('part avec le compte, sans bloquer sa suppression', async () => {
     const tahini = await add(alice, 'Tahini');
     const meal = await createMeal(alice, [line(tahini.id)]);

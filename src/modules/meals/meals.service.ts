@@ -237,8 +237,14 @@ export class MealsService {
     id: string,
     dto: UpdateMealDto,
   ): Promise<MealView> {
+    // `null` vaut « absent » : TypeORM y lirait une liste vide.
+    const items = dto.ingredients ?? undefined;
     await this.meals.manager.transaction(async (manager) => {
-      const { userId } = await this.lockEditable(manager, user, id);
+      const meal = await this.lockEditable(manager, user, id);
+      if (meal.status === MealStatus.PENDING) {
+        this.assertSameSubmission(meal, dto.submittedAt);
+      }
+      const { userId } = meal;
       // Seulement les champs reçus : une recette entière réécrirait son statut.
       await manager.save(Meal, {
         id,
@@ -246,14 +252,13 @@ export class MealsService {
         tags: dto.tags,
         description: dto.description,
         ingredients:
-          dto.ingredients &&
-          (await this.buildIngredients(dto.ingredients, userId, manager)),
+          items && (await this.buildIngredients(items, userId, manager)),
       });
-      if (dto.ingredients !== undefined) {
+      if (items) {
         await reconcilePlans(manager, await planIdsUsingMeal(manager, id));
       }
     });
-    await this.adoptDefaultUnits(user, dto.ingredients ?? []);
+    await this.adoptDefaultUnits(user, items ?? []);
     // Relu sans filtre de visibilité : l'admin peut corriger une recette en
     // attente, qu'il ne voit pas dans ses propres repas.
     return (
@@ -296,11 +301,20 @@ export class MealsService {
         throw new ConflictException('Recette déjà proposée');
       }
       const meal = await this.load([{ id }], manager);
-      if (!meal.description || meal.ingredients.length === 0) {
+      const missing = [
+        !meal.description && 'une préparation',
+        meal.ingredients.length === 0 && 'au moins un ingrédient',
+      ].filter(Boolean);
+      if (missing.length > 0) {
         throw new BadRequestException(
-          'Ajoute une préparation et au moins un ingrédient avant de proposer la recette',
+          `Ajoute ${missing.join(' et ')} avant de proposer la recette`,
         );
       }
+      // Deux propositions simultanées compteraient chacune sans voir l'autre.
+      await manager.query(
+        'SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE',
+        [user.id],
+      );
       const pending = await manager.countBy(Meal, {
         userId: user.id,
         status: MealStatus.PENDING,
@@ -328,6 +342,12 @@ export class MealsService {
       });
     });
     return this.findOneFor(user.id, id);
+  }
+
+  async countPending(): Promise<{ count: number }> {
+    return {
+      count: await this.meals.countBy({ status: MealStatus.PENDING }),
+    };
   }
 
   /** File de l'admin, la plus ancienne en tête. */
@@ -402,12 +422,16 @@ export class MealsService {
     submittedAt: string,
   ): Promise<Meal> {
     const meal = await this.lockPending(manager, { id });
+    this.assertSameSubmission(meal, submittedAt);
+    return meal;
+  }
+
+  private assertSameSubmission(meal: Meal, submittedAt = ''): void {
     if (meal.submittedAt?.getTime() !== Date.parse(submittedAt)) {
       throw new ConflictException(
         'La recette a changé depuis ta lecture, recharge la page',
       );
     }
-    return meal;
   }
 
   private async lockPending(

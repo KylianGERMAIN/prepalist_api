@@ -121,7 +121,11 @@ export class IngredientsService {
     }
   }
 
-  /** Fusionne un ingrédient personnel soumis dans un ingrédient du catalogue, puis le supprime. */
+  /**
+   * Fusionne un ingrédient personnel soumis dans un ingrédient du catalogue, puis
+   * le supprime. Il reste dans une recette privée qui a déjà la cible en une autre
+   * unité : l'admin ne peut ni la voir ni la corriger.
+   */
   async replace(id: string, targetId: string): Promise<Ingredient> {
     return this.ingredients.manager.transaction(async (manager) => {
       const source = await this.findSubmitted(manager, id);
@@ -132,7 +136,14 @@ export class IngredientsService {
         throw new BadRequestException('Ingrédient du catalogue introuvable');
       }
 
-      // Triés, comme `planIdsUsingMeal` : l'ordre des verrous évite les deadlocks.
+      // Recettes puis plans, chacun trié : l'ordre de `MealsService.update`, sinon
+      // les deux peuvent finir en deadlock.
+      await manager.query(
+        `SELECT id FROM meals
+         WHERE id IN (SELECT meal_id FROM meal_ingredients WHERE ingredient_id = $1)
+         ORDER BY id FOR NO KEY UPDATE`,
+        [id],
+      );
       const plans = (await manager.query(
         `SELECT DISTINCT s.plan_id AS id FROM plan_slots s
          JOIN meal_ingredients mi ON mi.meal_id = s.meal_id
@@ -160,7 +171,8 @@ export class IngredientsService {
       );
       const [{ clash }] = (await manager.query(
         `SELECT EXISTS (SELECT 1 FROM meal_ingredients a JOIN meal_ingredients b USING (meal_id)
-         WHERE a.ingredient_id = $1 AND b.ingredient_id = $2) AS clash`,
+         JOIN meals m ON m.id = a.meal_id
+         WHERE a.ingredient_id = $1 AND b.ingredient_id = $2 AND m.status = 'PENDING') AS clash`,
         [id, targetId],
       )) as { clash: boolean }[];
       if (clash) {
@@ -169,7 +181,10 @@ export class IngredientsService {
         );
       }
       await manager.query(
-        'UPDATE meal_ingredients SET ingredient_id = $2 WHERE ingredient_id = $1',
+        `UPDATE meal_ingredients mi SET ingredient_id = $2
+         WHERE ingredient_id = $1 AND NOT EXISTS (
+           SELECT 1 FROM meal_ingredients o
+           WHERE o.meal_id = mi.meal_id AND o.ingredient_id = $2)`,
         [id, targetId],
       );
 
@@ -184,7 +199,11 @@ export class IngredientsService {
              AND o.unit = i.unit AND o.source = 'DERIVED')`,
         [id, targetId, source.name, target.name],
       );
-      await manager.delete(Ingredient, id);
+      await manager.query(
+        `DELETE FROM ingredients WHERE id = $1 AND NOT EXISTS (
+           SELECT 1 FROM meal_ingredients WHERE ingredient_id = $1)`,
+        [id],
+      );
       for (const plan of plans) {
         await reconcileDerived(manager, plan.id);
       }

@@ -17,19 +17,19 @@ INSERT INTO merge_map VALUES
 
 UPDATE meal_ingredients mi SET ingredient_id = k.id
 FROM merge_map m
-JOIN ingredients d ON d.name = m.dup
-JOIN ingredients k ON k.name = m.keeper
+JOIN ingredients d ON d.name = m.dup AND d.user_id IS NULL
+JOIN ingredients k ON k.name = m.keeper AND k.user_id IS NULL
 WHERE mi.ingredient_id = d.id;
 
-DELETE FROM ingredients WHERE name IN (SELECT dup FROM merge_map);
-DELETE FROM ingredients i WHERE name = 'Eau'
+DELETE FROM ingredients WHERE user_id IS NULL AND name IN (SELECT dup FROM merge_map);
+DELETE FROM ingredients i WHERE user_id IS NULL AND name = 'Eau'
   AND NOT EXISTS (SELECT 1 FROM meal_ingredients WHERE ingredient_id = i.id);
 
 -- 2. Noms.
-UPDATE ingredients SET name = 'Steak haché' WHERE name = 'Steack haché';
-UPDATE ingredients SET name = 'Boîte petits pois carottes' WHERE name = 'Boite Petit pois carrotes';
-UPDATE ingredients SET name = 'Boîte de cassoulet' WHERE name = 'boîte de cassoulet';
-UPDATE ingredients SET name = 'Pain à hot dog' WHERE name = 'pain hot dog';
+UPDATE ingredients SET name = 'Steak haché' WHERE user_id IS NULL AND name = 'Steack haché';
+UPDATE ingredients SET name = 'Boîte petits pois carottes' WHERE user_id IS NULL AND name = 'Boite Petit pois carrotes';
+UPDATE ingredients SET name = 'Boîte de cassoulet' WHERE user_id IS NULL AND name = 'boîte de cassoulet';
+UPDATE ingredients SET name = 'Pain à hot dog' WHERE user_id IS NULL AND name = 'pain hot dog';
 
 UPDATE meals SET name = 'Poke bowl au thon' WHERE name = 'Poke bawl' AND user_id IS NULL;
 UPDATE meals SET name = 'Poulet & pommes de terre' WHERE name = 'Poulet Pomme de terrre' AND user_id IS NULL;
@@ -52,7 +52,7 @@ INSERT INTO ingredients (name, default_unit, aisle) VALUES
   ('Bûche de chèvre', 'g', 'CHEESE_DELI'),
   ('Miel', 'c.à.s', 'PANTRY_SWEET'),
   ('Taboulé', 'g', 'CHEESE_DELI')
-ON CONFLICT (lower(name)) DO NOTHING;
+ON CONFLICT (lower(name)) WHERE user_id IS NULL DO NOTHING;
 
 -- 4. Rayons et unités par défaut.
 UPDATE ingredients i SET aisle = v.aisle::aisle_enum
@@ -74,8 +74,8 @@ FROM (VALUES
 ) AS v(name, aisle)
 WHERE i.name = v.name AND i.aisle IS DISTINCT FROM v.aisle::aisle_enum;
 
-UPDATE ingredients SET default_unit = 'g' WHERE name = 'Tomate pelée' AND default_unit IS NULL;
-UPDATE ingredients SET default_unit = 'pièce' WHERE name = 'Œuf' AND default_unit IS NULL;
+UPDATE ingredients SET default_unit = 'g' WHERE user_id IS NULL AND name = 'Tomate pelée' AND default_unit IS NULL;
+UPDATE ingredients SET default_unit = 'pièce' WHERE user_id IS NULL AND name = 'Œuf' AND default_unit IS NULL;
 
 -- 5. Quantités pour une portion, et lien du gruyère fusionné (1 « pièce » → 30 g).
 CREATE TEMP TABLE qty_fix (meal text, ingredient text, quantity numeric, unit text) ON COMMIT DROP;
@@ -92,7 +92,7 @@ INSERT INTO qty_fix VALUES
 UPDATE meal_ingredients mi SET quantity = f.quantity, unit = f.unit::unit_enum
 FROM qty_fix f
 JOIN meals m ON m.name = f.meal AND m.user_id IS NULL
-JOIN ingredients i ON i.name = f.ingredient
+JOIN ingredients i ON i.name = f.ingredient AND i.user_id IS NULL
 WHERE mi.meal_id = m.id AND mi.ingredient_id = i.id
   AND (mi.quantity IS DISTINCT FROM f.quantity OR mi.unit IS DISTINCT FROM f.unit::unit_enum);
 
@@ -147,7 +147,7 @@ INSERT INTO meal_ingredients (meal_id, ingredient_id, quantity, unit)
 SELECT m.id, i.id, f.quantity, f.unit::unit_enum
 FROM fill f
 JOIN meals m ON m.name = f.meal AND m.user_id IS NULL
-JOIN ingredients i ON i.name = f.ingredient
+JOIN ingredients i ON i.name = f.ingredient AND i.user_id IS NULL
 WHERE NOT EXISTS (
   SELECT 1 FROM meal_ingredients mi WHERE mi.meal_id = m.id AND mi.ingredient_id = i.id
 );

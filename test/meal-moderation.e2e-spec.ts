@@ -137,7 +137,10 @@ describe('Sas à recettes (e2e)', () => {
 
     await call(alice, 'patch', `/meals/${id}`, 409, { name: 'Autre' });
     expect(
-      await call(admin, 'patch', `/meals/${id}`, 200, { name: 'Curry doux' }),
+      await call(admin, 'patch', `/meals/${id}`, 200, {
+        name: 'Curry doux',
+        submittedAt: await seenAt(id),
+      }),
     ).toMatchObject({ name: 'Curry doux', status: 'PENDING' });
 
     await act(alice, id, 'withdraw', 200);
@@ -185,6 +188,31 @@ describe('Sas à recettes (e2e)', () => {
     await approve(id, 200);
   });
 
+  it('dit ce qui manque, et refuse un nom vide', async () => {
+    const { id } = await create(alice, { ingredients: [] });
+    const refusal = JSON.stringify(await act(alice, id, 'submit', 400));
+    expect(refusal).toContain('Ajoute au moins un ingrédient');
+    await call(alice, 'patch', `/meals/${id}`, 400, { name: '   ' });
+    await call(alice, 'patch', `/meals/${id}`, 400, { name: null });
+  });
+
+  it('compte la file', async () => {
+    const { id } = await create(alice);
+    const count = () => call(admin, 'get', '/meals/pending/count', 200);
+    expect(await count()).toEqual({ count: 0 });
+    await act(alice, id, 'submit', 200);
+    expect(await count()).toEqual({ count: 1 });
+  });
+
+  it('tient la limite quand les propositions se croisent', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 8; i++) ids.push((await create(alice)).id);
+    const answers = await Promise.all(
+      ids.map((id) => send(alice, 'post', `/meals/${id}/submit`)),
+    );
+    expect(answers.filter((r) => r.status === 200)).toHaveLength(5);
+  });
+
   it('range la file par ancienneté et signale les noms proches', async () => {
     await create(admin, { name: 'Curry pois chiche' });
     const first = await create(alice);
@@ -209,6 +237,10 @@ describe('Sas à recettes (e2e)', () => {
     await call(alice, 'patch', `/meals/${id}`, 200, { name: 'Tout autre' });
     await act(alice, id, 'submit', 200);
 
+    await call(admin, 'patch', `/meals/${id}`, 409, {
+      name: 'Écrasé',
+      submittedAt,
+    });
     for (const action of ['approve', 'reject']) {
       await call(admin, 'post', `/meals/${id}/${action}`, 409, {
         submittedAt,

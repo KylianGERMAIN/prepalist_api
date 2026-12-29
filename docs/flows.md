@@ -108,9 +108,9 @@ stateDiagram-v2
 ```
 
 Chaque passage verrouille la recette (`MealsService.lock`), donc un seul gagne quand
-deux gestes se croisent. L'admin renvoie le `submittedAt` lu dans la file : une recette
-retirée, modifiée puis reproposée entre-temps est refusée (409). En attente, l'auteur ne modifie plus la recette ; l'admin
-peut la corriger. `approve` est refusé tant qu'un ingrédient personnel reste : l'admin
+deux gestes se croisent. L'admin renvoie le `submittedAt` lu dans la file, pour
+corriger comme pour trancher : une recette retirée, modifiée puis reproposée
+entre-temps rend 409. En attente, l'auteur ne modifie plus la recette. `approve` est refusé tant qu'un ingrédient personnel reste : l'admin
 l'accepte (`POST /ingredients/:id/approve`) ou le remplace (`/replace`), ce qui
 réconcilie les plans qui l'utilisent.
 
@@ -125,6 +125,7 @@ liste. Côté recettes (`src/modules/meals/meals.service.ts`) :
 
 - `MealsService.update` verrouille la recette (`FOR NO KEY UPDATE`), l'enregistre,
   puis réconcilie les plans concernés (`reconcilePlans`), chacun sous son verrou ;
+- `IngredientsService.replace` verrouille les recettes, puis les plans, et réconcilie ;
 - `MealsService.remove` verrouille d'abord tous les plans qui utilisent le repas,
   puis supprime et réconcilie.
 

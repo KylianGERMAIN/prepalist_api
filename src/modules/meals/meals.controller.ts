@@ -30,6 +30,7 @@ import { CreateMealDto } from './dto/create-meal.dto';
 import { MealQueryDto } from './dto/meal-query.dto';
 import { MealDto } from './dto/meal.dto';
 import { PaginatedMealsDto } from './dto/paginated-meals.dto';
+import { PendingCountDto } from './dto/pending-count.dto';
 import { PendingMealDto } from './dto/pending-meal.dto';
 import { RejectMealDto } from './dto/reject-meal.dto';
 import { TagCountDto } from './dto/tag-count.dto';
@@ -66,6 +67,14 @@ export class MealsController {
   @ApiOkResponse({ type: [PendingMealDto] })
   pending(@CurrentUser() user: AuthUser) {
     return this.meals.pending(user);
+  }
+
+  @Get('pending/count')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Nombre de recettes à valider (admin uniquement)' })
+  @ApiOkResponse({ type: PendingCountDto })
+  countPending() {
+    return this.meals.countPending();
   }
 
   @Post()

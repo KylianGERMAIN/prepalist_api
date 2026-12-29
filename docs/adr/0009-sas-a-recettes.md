@@ -23,6 +23,10 @@ recettes inachevées.
 - L'auteur ne modifie plus une recette acceptée ; il peut la copier.
 - Supprimer un compte n'efface aucune recette publiée.
 - Une lecture de `meals` qui n'utilise pas `visibleTo` expose les recettes privées.
+- Revenir à une version antérieure (v0.7.0) rendrait publiques les recettes privées, que
+  son code ne filtre pas : un incident se corrige vers l'avant.
+- Accepter un ingrédient ne fusionne pas les homonymes des autres comptes : ils gardent
+  le leur jusqu'à ce qu'une de leurs recettes soit proposée.
 - Dépublier une recette du catalogue demandera un statut de plus.
 
 ## Option écartée

@@ -11,6 +11,7 @@ describe('similarNames', () => {
     expect(
       names('Curry de pois chiches', ['CURRY POIS CHICHE', 'Pâtes à la feta']),
     ).toEqual(['CURRY POIS CHICHE']);
+    expect(names('Oeufs cocotte', ['Œuf cocotte'])).toHaveLength(1);
     expect(names('Pates carbonara', ['Pâtes à la carbonara'])).toHaveLength(1);
   });
 
