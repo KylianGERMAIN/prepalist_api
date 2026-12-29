@@ -5,6 +5,16 @@ Toutes les évolutions notables de l'API PrepaList sont documentées ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Unreleased]
+
+### Modifié
+
+- **Génération du planning** : les notes comptent vraiment (un 5/5 sort quatre fois plus qu'un plat non noté, un 1/5 jamais), une tarte par semaine, plats `hiver` et `été` en saison seulement, plats `élaboré` le week-end, recettes sans ingrédients écartées.
+
+### Corrigé
+
+- **Liste des repas** : une recette importée en lot pouvait sortir sur deux pages, et une autre sur aucune.
+
 ## [0.6.0] - 2026-10-05
 
 ### À lire avant de déployer
