@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Unit } from '../../common/unit';
 import { reconcilePlans } from '../shopping-list/derived-items';
+import { MealStatus } from './entities/meal.entity';
 import { MealsService } from './meals.service';
 
 jest.mock('../shopping-list/derived-items', () => ({
@@ -41,8 +42,8 @@ describe('MealsService', () => {
       params: {},
       addSelect: jest.fn(() => qb),
       leftJoinAndSelect: jest.fn(() => qb),
-      where: jest.fn((_: string, params: object) => {
-        qb.params = params;
+      where: jest.fn((conditions: object[]) => {
+        [qb.params] = conditions;
         return qb;
       }),
       getOne: jest.fn(() => meals.findOne({ where: qb.params }) as unknown),
@@ -102,7 +103,9 @@ describe('MealsService', () => {
     });
     expect(meals.save).toHaveBeenCalled();
     expect(meals.findOne).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'm1' } }),
+      expect.objectContaining({
+        where: { id: 'm1', status: MealStatus.PUBLISHED },
+      }),
     );
     expect(meal.ingredients[0].ingredient.name).toBe('Curry en poudre');
   });
@@ -135,19 +138,24 @@ describe('MealsService', () => {
     meals.findOne.mockResolvedValue({ id: 'm1' });
     const qb = detailQb();
     meals.createQueryBuilder.mockReturnValue(qb);
-    await service.findOne('m1');
+    await service.findOne('u1', 'm1');
     expect(qb.addSelect).toHaveBeenCalledWith('meal.description');
     expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('meal.ingredients', 'mi');
     expect(qb.leftJoinAndSelect).toHaveBeenCalledWith(
       'mi.ingredient',
       'ingredient',
     );
-    expect(qb.params).toEqual({ id: 'm1' });
+    expect(qb.where).toHaveBeenCalledWith([
+      { id: 'm1', status: MealStatus.PUBLISHED },
+      { id: 'm1', userId: 'u1' },
+    ]);
   });
 
   it('findOne throws when the meal is missing', async () => {
     meals.findOne.mockResolvedValue(null);
-    await expect(service.findOne('m1')).rejects.toThrow(NotFoundException);
+    await expect(service.findOne('u1', 'm1')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('findOneFor attaches the caller own state', async () => {
@@ -172,7 +180,7 @@ describe('MealsService', () => {
 
   it('remove deletes a meal', async () => {
     meals.findOne.mockResolvedValue({ id: 'm1' });
-    await service.remove('m1');
+    await service.remove('u1', 'm1');
     expect(meals.remove).toHaveBeenCalled();
     expect(reconcilePlans).toHaveBeenCalledWith(expect.anything(), ['p1']);
   });
@@ -220,6 +228,7 @@ describe('MealsService', () => {
 
   it('findAll applies one filter per provided query param', async () => {
     const qb = {
+      where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
       addOrderBy: jest.fn().mockReturnThis(),

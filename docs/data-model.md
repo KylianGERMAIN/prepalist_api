@@ -110,7 +110,7 @@ modèle applicatif.
 | Type | Valeurs | Colonnes |
 | --- | --- | --- |
 | `users_role_enum` | `USER`, `ADMIN` | `users.role` |
-| `meals_status_enum` | `PRIVATE`, `PENDING`, `PUBLISHED` | `meals.status` (`1786000000000-MoveMealStateToUser.ts:29-34`) ; exposé par les DTO, aucune logique ne filtre encore dessus |
+| `meals_status_enum` | `PRIVATE`, `PENDING`, `PUBLISHED` | `meals.status` (`1786000000000-MoveMealStateToUser.ts:29-34`) ; un compte ne voit que les recettes `PUBLISHED` et les siennes (`visibleTo`, `src/modules/meals/meal-visibility.ts`) |
 | `unit_enum` | `g`, `ml`, `pièce`, `tranche`, `gousse`, `feuille`, `boîte`, `rouleau`, `boule`, `c.à.s`, `c.à.c` | `meal_ingredients.unit`, `ingredients.default_unit` |
 | `aisle_enum` | `PRODUCE`, `BAKERY`, `MEAT_FISH`, `DAIRY`, `CHEESE_DELI`, `PANTRY_SAVORY`, `PANTRY_SWEET`, `FROZEN`, `DRINKS`, `HOUSEHOLD`, `OTHER` | `ingredients.aisle`, `shopping_list_items.aisle` |
 | `plan_slots_slot_enum` | `LUNCH`, `DINNER` | `plan_slots.slot` |

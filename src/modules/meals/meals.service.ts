@@ -21,6 +21,7 @@ import {
 import { MealIngredient } from './entities/meal-ingredient.entity';
 import { Meal, MealStatus } from './entities/meal.entity';
 import { MealStateService, MealView } from './meal-state.service';
+import { visibleTo } from './meal-visibility';
 
 @Injectable()
 export class MealsService {
@@ -55,7 +56,7 @@ export class MealsService {
     userId: string,
     query: MealQueryDto,
   ): Promise<PaginatedDto<MealView>> {
-    const qb = this.meals.createQueryBuilder('meal');
+    const qb = this.meals.createQueryBuilder('meal').where(visibleTo(userId));
 
     if (query.name) {
       qb.andWhere('meal.name ILIKE :name', { name: `%${query.name}%` });
@@ -86,20 +87,22 @@ export class MealsService {
     );
   }
 
-  /** Mêmes repas visibles que `findAll` : le jour où le catalogue sera scopé, les deux changent ensemble. */
-  async tags(): Promise<TagCountDto[]> {
-    const rows: TagCountDto[] = await this.meals.query(
-      `SELECT t AS name, count(*)::int AS count
-       FROM meals, unnest(tags) AS t
-       GROUP BY t`,
-    );
+  async tags(userId: string): Promise<TagCountDto[]> {
+    const rows = await this.meals
+      .createQueryBuilder('meal')
+      .select('unnest(meal.tags)', 'name')
+      .addSelect('count(*)::int', 'count')
+      .where(visibleTo(userId))
+      // Par position : `GROUP BY name` viserait la colonne `meals.name`.
+      .groupBy('1')
+      .getRawMany<TagCountDto>();
     // Ex aequo triés en JS : l'ordre SQL dépendrait de la collation de la base.
     return rows.sort(
       (a, b) => b.count - a.count || a.name.localeCompare(b.name, 'fr'),
     );
   }
 
-  async findOne(id: string): Promise<Meal> {
+  async findOne(userId: string, id: string): Promise<Meal> {
     // `ingredients` chargés : `update` les remplace en bloc, et sans la
     // collection en mémoire `orphanedRowAction` n'a aucun orphelin à supprimer.
     const meal = await this.meals
@@ -107,7 +110,7 @@ export class MealsService {
       .addSelect('meal.description')
       .leftJoinAndSelect('meal.ingredients', 'mi')
       .leftJoinAndSelect('mi.ingredient', 'ingredient')
-      .where('meal.id = :id', { id })
+      .where(visibleTo(userId, { id }))
       .getOne();
     if (!meal) {
       throw new NotFoundException('Repas introuvable');
@@ -116,7 +119,7 @@ export class MealsService {
   }
 
   async findOneFor(userId: string, id: string): Promise<MealView> {
-    const meal = await this.findOne(id);
+    const meal = await this.findOne(userId, id);
     return (await this.state.attachFor(userId, [meal]))[0];
   }
 
@@ -126,7 +129,7 @@ export class MealsService {
     id: string,
     dto: UpdateMealDto,
   ): Promise<MealView> {
-    const meal = await this.findOne(id);
+    const meal = await this.findOne(userId, id);
 
     if (dto.name !== undefined) meal.name = dto.name;
     if (dto.tags !== undefined) meal.tags = dto.tags;
@@ -146,8 +149,8 @@ export class MealsService {
     return this.findOneFor(userId, id);
   }
 
-  async remove(id: string): Promise<void> {
-    const meal = await this.findOne(id);
+  async remove(userId: string, id: string): Promise<void> {
+    const meal = await this.findOne(userId, id);
     await this.meals.manager.transaction(async (manager) => {
       // Lus avant : la suppression passe `meal_id` à NULL sur les créneaux. Plans
       // verrouillés avant ce SET NULL, dans l'ordre de toute autre écriture sur
@@ -166,7 +169,7 @@ export class MealsService {
     id: string,
     dto: UpdateMealStateDto,
   ): Promise<MealView> {
-    await this.findOne(id); // 404 si absent
+    await this.findOne(userId, id); // 404 si absent ou invisible
     await this.state.patch(userId, id, dto);
     return this.findOneFor(userId, id);
   }
