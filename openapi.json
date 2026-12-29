@@ -255,7 +255,99 @@
             "bearer": []
           }
         ],
-        "summary": "Ajoute un ingrédient au catalogue (admin uniquement)",
+        "summary": "Crée un ingrédient : personnel, ou au catalogue pour un admin",
+        "tags": [
+          "ingredients"
+        ]
+      }
+    },
+    "/ingredients/{id}/approve": {
+      "post": {
+        "operationId": "IngredientsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIngredientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ingredient"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accepte au catalogue un ingrédient soumis (admin uniquement)",
+        "tags": [
+          "ingredients"
+        ]
+      }
+    },
+    "/ingredients/{id}/replace": {
+      "post": {
+        "operationId": "IngredientsController_replace",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceIngredientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ingredient"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remplace un ingrédient soumis par un du catalogue (admin uniquement)",
         "tags": [
           "ingredients"
         ]
@@ -1224,6 +1316,11 @@
           "name": {
             "type": "string"
           },
+          "userId": {
+            "type": "string",
+            "nullable": true,
+            "description": "null = catalogue commun ; sinon compte qui l’a créé, seul à le voir."
+          },
           "defaultUnit": {
             "type": "string",
             "enum": [
@@ -1262,6 +1359,7 @@
         "required": [
           "id",
           "name",
+          "userId",
           "defaultUnit",
           "aisle"
         ]
@@ -1309,6 +1407,46 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "ApproveIngredientDto": {
+        "type": "object",
+        "properties": {
+          "aisle": {
+            "type": "string",
+            "enum": [
+              "PRODUCE",
+              "BAKERY",
+              "MEAT_FISH",
+              "DAIRY",
+              "CHEESE_DELI",
+              "PANTRY_SAVORY",
+              "PANTRY_SWEET",
+              "FROZEN",
+              "DRINKS",
+              "HOUSEHOLD",
+              "OTHER"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Nom corrigé, si besoin"
+          }
+        },
+        "required": [
+          "aisle"
+        ]
+      },
+      "ReplaceIngredientDto": {
+        "type": "object",
+        "properties": {
+          "ingredientId": {
+            "type": "string",
+            "description": "Ingrédient du catalogue à utiliser à la place"
+          }
+        },
+        "required": [
+          "ingredientId"
         ]
       },
       "UpdateIngredientDto": {

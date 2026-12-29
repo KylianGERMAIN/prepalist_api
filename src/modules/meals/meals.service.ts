@@ -10,6 +10,7 @@ import { In, IsNull, Repository } from 'typeorm';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PaginatedDto } from '../../common/dto/paginated.dto';
 import { Ingredient } from '../ingredients/entities/ingredient.entity';
+import { usableBy } from '../ingredients/ingredient-visibility';
 import { UserRole } from '../users/entities/user.entity';
 import { CreateMealDto } from './dto/create-meal.dto';
 import { MealIngredientDto } from './dto/meal-ingredient.dto';
@@ -55,10 +56,13 @@ export class MealsService {
       status: isPrivate ? MealStatus.PRIVATE : MealStatus.PUBLISHED,
       tags: dto.tags ?? [],
       description: dto.description ?? null,
-      ingredients: await this.buildIngredients(dto.ingredients ?? []),
+      ingredients: await this.buildIngredients(
+        dto.ingredients ?? [],
+        isPrivate ? user.id : null,
+      ),
     });
     const saved = await this.meals.save(meal);
-    if (isAdmin(user)) await this.adoptDefaultUnits(dto.ingredients ?? []);
+    await this.adoptDefaultUnits(user, dto.ingredients ?? []);
     // Relit : les lignes de buildIngredients n'ont pas leur relation `ingredient`
     // hydratée, la réponse omettrait le nom de l'ingrédient.
     return this.findOneFor(user.id, saved.id);
@@ -185,7 +189,10 @@ export class MealsService {
     if (dto.tags !== undefined) meal.tags = dto.tags;
     if (dto.description !== undefined) meal.description = dto.description;
     if (dto.ingredients !== undefined) {
-      meal.ingredients = await this.buildIngredients(dto.ingredients);
+      meal.ingredients = await this.buildIngredients(
+        dto.ingredients,
+        meal.userId,
+      );
     }
 
     await this.meals.manager.transaction(async (manager) => {
@@ -194,7 +201,7 @@ export class MealsService {
         await reconcilePlans(manager, await planIdsUsingMeal(manager, id));
       }
     });
-    if (isAdmin(user)) await this.adoptDefaultUnits(dto.ingredients ?? []);
+    await this.adoptDefaultUnits(user, dto.ingredients ?? []);
     // Même raison que dans `create` : la réponse doit avoir la forme du GET.
     return this.findOneFor(user.id, id);
   }
@@ -225,18 +232,27 @@ export class MealsService {
   }
 
   // Donne une unité à un ingrédient créé sans : le front le crée avant que la ligne
-  // ait la sienne. Admin seulement, le catalogue d'ingrédients est commun.
-  private async adoptDefaultUnits(items: MealIngredientDto[]): Promise<void> {
+  // ait la sienne. Le catalogue est commun : hors admin, seulement les siens.
+  private async adoptDefaultUnits(
+    user: AuthUser,
+    items: MealIngredientDto[],
+  ): Promise<void> {
     for (const item of items) {
       await this.ingredients.update(
-        { id: item.ingredientId, defaultUnit: IsNull() },
+        {
+          id: item.ingredientId,
+          defaultUnit: IsNull(),
+          ...(isAdmin(user) ? {} : { userId: user.id }),
+        },
         { defaultUnit: item.unit },
       );
     }
   }
 
+  /** `ownerId` = auteur de la recette, `null` pour le catalogue : une recette commune n'utilise que des ingrédients communs. */
   private async buildIngredients(
     items: MealIngredientDto[],
+    ownerId: string | null,
   ): Promise<MealIngredient[]> {
     if (items.length === 0) {
       return [];
@@ -248,7 +264,9 @@ export class MealsService {
         'Un même ingrédient est présent en double dans le repas',
       );
     }
-    const found = await this.ingredients.find({ where: { id: In(uniqueIds) } });
+    const found = await this.ingredients.find({
+      where: usableBy(ownerId, { id: In(uniqueIds) }),
+    });
     if (found.length !== uniqueIds.length) {
       throw new BadRequestException(
         'Un ou plusieurs ingrédients sont introuvables',
