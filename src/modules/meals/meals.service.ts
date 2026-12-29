@@ -6,7 +6,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import {
+  EntityManager,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  Not,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PaginatedDto } from '../../common/dto/paginated.dto';
 import { Ingredient } from '../ingredients/entities/ingredient.entity';
@@ -27,8 +35,11 @@ import { MealIngredient } from './entities/meal-ingredient.entity';
 import { Meal, MealStatus } from './entities/meal.entity';
 import { MealStateService, MealView } from './meal-state.service';
 import { visibleTo } from './meal-visibility';
+import { similarNames } from './similar-names';
 
 const MAX_OWN_MEALS = 200;
+const MAX_PENDING_MEALS = 5;
+const QUEUE_LENGTH = 50;
 
 const isAdmin = (user: AuthUser): boolean => user.role === UserRole.ADMIN;
 
@@ -101,7 +112,9 @@ export class MealsService {
     const qb = this.meals.createQueryBuilder('meal').where(visibleTo(userId));
 
     if (query.mine) {
-      qb.andWhere('meal.user_id = :userId', { userId });
+      qb.andWhere('(meal.user_id = :userId OR meal.submitted_by = :userId)', {
+        userId,
+      });
     }
     if (query.name) {
       qb.andWhere('meal.name ILIKE :name', { name: `%${query.name}%` });
@@ -147,20 +160,24 @@ export class MealsService {
     );
   }
 
-  async findOne(userId: string, id: string): Promise<Meal> {
-    // `ingredients` chargés : `update` les remplace en bloc, et sans la
-    // collection en mémoire `orphanedRowAction` n'a aucun orphelin à supprimer.
-    const meal = await this.meals
-      .createQueryBuilder('meal')
-      .addSelect('meal.description')
-      .leftJoinAndSelect('meal.ingredients', 'mi')
-      .leftJoinAndSelect('mi.ingredient', 'ingredient')
-      .where(visibleTo(userId, { id }))
-      .getOne();
+  findOne(userId: string, id: string): Promise<Meal> {
+    return this.load(visibleTo(userId, { id }));
+  }
+
+  private async load(where: FindOptionsWhere<Meal>[]): Promise<Meal> {
+    const meal = await this.detailed().where(where).getOne();
     if (!meal) {
       throw new NotFoundException('Repas introuvable');
     }
     return meal;
+  }
+
+  private detailed(): SelectQueryBuilder<Meal> {
+    return this.meals
+      .createQueryBuilder('meal')
+      .addSelect('meal.description')
+      .leftJoinAndSelect('meal.ingredients', 'mi')
+      .leftJoinAndSelect('mi.ingredient', 'ingredient');
   }
 
   async findOneFor(userId: string, id: string): Promise<MealView> {
@@ -168,11 +185,44 @@ export class MealsService {
     return (await this.state.attachFor(userId, [meal]))[0];
   }
 
-  /** Son auteur, ou l'admin pour le catalogue ; la recette privée d'un autre reste introuvable. */
-  private async findEditable(user: AuthUser, id: string): Promise<Meal> {
-    const meal = await this.findOne(user.id, id);
-    if (meal.userId !== user.id && !isAdmin(user)) {
+  /**
+   * Verrouille la recette jusqu'à la fin de la transaction : modifier, proposer
+   * et valider ne se croisent pas. `no key` laisse passer la pose sur un
+   * créneau, dont la clé étrangère verrouille aussi la recette.
+   */
+  private async lock(
+    manager: EntityManager,
+    where: FindOptionsWhere<Meal>[],
+  ): Promise<Meal> {
+    const meal = await manager
+      .createQueryBuilder(Meal, 'meal')
+      .setLock('for_no_key_update')
+      .where(where)
+      .getOne();
+    if (!meal) {
+      throw new NotFoundException('Repas introuvable');
+    }
+    return meal;
+  }
+
+  /** L'auteur sur ses recettes, l'admin sur le catalogue et sur une recette en attente. */
+  private async lockEditable(
+    manager: EntityManager,
+    user: AuthUser,
+    id: string,
+  ): Promise<Meal> {
+    const meal = await this.lock(manager, [
+      ...visibleTo(user.id, { id }),
+      ...(isAdmin(user) ? [{ id, status: MealStatus.PENDING }] : []),
+    ]);
+    if (isAdmin(user)) return meal;
+    if (meal.userId !== user.id) {
       throw new ForbiddenException('Seul un admin modifie le catalogue');
+    }
+    if (meal.status === MealStatus.PENDING) {
+      throw new ConflictException(
+        'Recette en attente : retire ta proposition pour la modifier',
+      );
     }
     return meal;
   }
@@ -183,31 +233,35 @@ export class MealsService {
     id: string,
     dto: UpdateMealDto,
   ): Promise<MealView> {
-    const meal = await this.findEditable(user, id);
-
-    if (dto.name !== undefined) meal.name = dto.name;
-    if (dto.tags !== undefined) meal.tags = dto.tags;
-    if (dto.description !== undefined) meal.description = dto.description;
-    if (dto.ingredients !== undefined) {
-      meal.ingredients = await this.buildIngredients(
-        dto.ingredients,
-        meal.userId,
-      );
-    }
-
     await this.meals.manager.transaction(async (manager) => {
-      await manager.save(meal);
+      const { userId } = await this.lockEditable(manager, user, id);
+      // Seulement les champs reçus : une recette entière réécrirait son statut.
+      await manager.save(Meal, {
+        id,
+        name: dto.name,
+        tags: dto.tags,
+        description: dto.description,
+        ingredients:
+          dto.ingredients &&
+          (await this.buildIngredients(dto.ingredients, userId)),
+      });
       if (dto.ingredients !== undefined) {
         await reconcilePlans(manager, await planIdsUsingMeal(manager, id));
       }
     });
     await this.adoptDefaultUnits(user, dto.ingredients ?? []);
-    // Même raison que dans `create` : la réponse doit avoir la forme du GET.
-    return this.findOneFor(user.id, id);
+    // Relu sans filtre de visibilité : l'admin peut corriger une recette en
+    // attente, qu'il ne voit pas dans ses propres repas.
+    return (
+      await this.state.attachFor(user.id, [await this.load([{ id }])])
+    )[0];
   }
 
   async remove(user: AuthUser, id: string): Promise<void> {
-    const meal = await this.findEditable(user, id);
+    const { userId } = await this.findOne(user.id, id);
+    if (userId !== user.id && !isAdmin(user)) {
+      throw new ForbiddenException('Seul un admin modifie le catalogue');
+    }
     await this.meals.manager.transaction(async (manager) => {
       // Lus avant : la suppression passe `meal_id` à NULL sur les créneaux. Plans
       // verrouillés avant ce SET NULL, dans l'ordre de toute autre écriture sur
@@ -216,9 +270,129 @@ export class MealsService {
       for (const planId of planIds) {
         await lockPlan(manager, planId);
       }
-      await manager.remove(meal);
+      // Propriétaire dans le critère : acceptée entre-temps, la recette n'est plus à lui.
+      const { affected } = await manager.delete(Meal, {
+        id,
+        userId: userId ?? IsNull(),
+      });
+      if (!affected) {
+        throw new ConflictException(
+          'La recette vient de changer, recharge la page',
+        );
+      }
       await reconcilePlans(manager, planIds);
     });
+  }
+
+  /** Propose sa recette au catalogue ; figée jusqu'à la réponse ou au retrait. */
+  async submit(user: AuthUser, id: string): Promise<MealView> {
+    await this.meals.manager.transaction(async (manager) => {
+      const { status } = await this.lock(manager, [{ id, userId: user.id }]);
+      if (status !== MealStatus.PRIVATE) {
+        throw new ConflictException('Recette déjà proposée');
+      }
+      const meal = await this.load([{ id }]);
+      if (!meal.description || meal.ingredients.length === 0) {
+        throw new BadRequestException(
+          'Ajoute une préparation et au moins un ingrédient avant de proposer la recette',
+        );
+      }
+      const pending = await manager.countBy(Meal, {
+        userId: user.id,
+        status: MealStatus.PENDING,
+      });
+      if (pending >= MAX_PENDING_MEALS) {
+        throw new ConflictException(
+          `Tu as déjà ${MAX_PENDING_MEALS} recettes en attente`,
+        );
+      }
+      await manager.update(Meal, id, {
+        status: MealStatus.PENDING,
+        submittedAt: new Date(),
+        reviewNote: null,
+      });
+    });
+    return this.findOneFor(user.id, id);
+  }
+
+  async withdraw(user: AuthUser, id: string): Promise<MealView> {
+    await this.meals.manager.transaction(async (manager) => {
+      await this.lockPending(manager, { id, userId: user.id });
+      await manager.update(Meal, id, {
+        status: MealStatus.PRIVATE,
+        submittedAt: null,
+      });
+    });
+    return this.findOneFor(user.id, id);
+  }
+
+  /** File de l'admin, la plus ancienne en tête. */
+  async pending(
+    user: AuthUser,
+  ): Promise<(MealView & { similar: { id: string; name: string }[] })[]> {
+    const [meals, catalog] = await Promise.all([
+      this.detailed()
+        .where({ status: MealStatus.PENDING })
+        .orderBy('meal.submittedAt', 'ASC')
+        .addOrderBy('meal.id')
+        .take(QUEUE_LENGTH)
+        .getMany(),
+      this.meals.find({
+        select: { id: true, name: true },
+        where: { status: MealStatus.PUBLISHED },
+      }),
+    ]);
+    const views = await this.state.attachFor(user.id, meals);
+    return views.map((meal) => ({
+      ...meal,
+      similar: similarNames(meal.name, catalog),
+    }));
+  }
+
+  /** La recette passe au catalogue et n'appartient plus à son auteur. */
+  async approve(user: AuthUser, id: string): Promise<MealView> {
+    await this.meals.manager.transaction(async (manager) => {
+      const { userId } = await this.lockPending(manager, { id });
+      const personal = await manager.find(MealIngredient, {
+        where: { mealId: id, ingredient: { userId: Not(IsNull()) } },
+        relations: { ingredient: true },
+      });
+      if (personal.length > 0) {
+        const names = personal.map((mi) => mi.ingredient.name).join(', ');
+        throw new ConflictException(
+          `Ingrédients à accepter ou remplacer d'abord : ${names}`,
+        );
+      }
+      await manager.update(Meal, id, {
+        status: MealStatus.PUBLISHED,
+        userId: null,
+        submittedBy: userId,
+        submittedAt: null,
+      });
+    });
+    return this.findOneFor(user.id, id);
+  }
+
+  async reject(id: string, note: string): Promise<void> {
+    await this.meals.manager.transaction(async (manager) => {
+      await this.lockPending(manager, { id });
+      await manager.update(Meal, id, {
+        status: MealStatus.PRIVATE,
+        submittedAt: null,
+        reviewNote: note,
+      });
+    });
+  }
+
+  private async lockPending(
+    manager: EntityManager,
+    where: FindOptionsWhere<Meal>,
+  ): Promise<Meal> {
+    const meal = await this.lock(manager, [where]);
+    if (meal.status !== MealStatus.PENDING) {
+      throw new ConflictException("Cette recette n'est plus en attente");
+    }
+    return meal;
   }
 
   async updateState(

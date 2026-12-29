@@ -1,7 +1,7 @@
 # Modèle de données
 
 Schéma obtenu en rejouant `src/migrations/` dans l'ordre, jusqu'à
-`1788200000000-AddOwnerToIngredients.ts`. Le schéma n'évolue que par migration
+`1788300000000-AddMealModeration.ts`. Le schéma n'évolue que par migration
 (`synchronize: false` dans `dataSourceOptions`, `src/config/data-source.ts`), et la CI échoue si les
 entities divergent des migrations (étape « Schema drift », `.github/workflows/ci.yml`).
 
@@ -10,6 +10,7 @@ entities divergent des migrations (étape « Schema drift », `.github/workflows
 ```mermaid
 erDiagram
     users |o--o{ meals : "user_id, nullable"
+    users |o--o{ meals : "submitted_by, nullable"
     users |o--o{ ingredients : "user_id, nullable"
     users ||--o| plans : "un seul plan"
     users ||--o{ user_meal_state : ""
@@ -34,6 +35,9 @@ erDiagram
         varchar name
         uuid user_id FK
         meals_status_enum status
+        uuid submitted_by FK
+        timestamptz submitted_at
+        text review_note
         text_array tags
         text description
         timestamptz created_at
@@ -96,10 +100,12 @@ modèle applicatif.
 | Table | Contrainte | Effet | Migration |
 | --- | --- | --- | --- |
 | `users` | `UQ_users_email` | email unique, normalisé en minuscules par l'applicatif | `1719792000000-InitUsers.ts:18` |
-| `ingredients` | `UQ_ingredients_name_lower` | index unique partiel sur `LOWER(name)` `WHERE user_id IS NULL` : « Tomate » et « tomate » ne coexistent pas au catalogue | `1788200000000-AddOwnerToIngredients.ts:13-15` |
-| `ingredients` | `UQ_ingredients_user_name_lower` | la même unicité par compte, pour les ingrédients personnels | `1788200000000-AddOwnerToIngredients.ts:18-20` |
-| `ingredients` | `FK_ingredients_user` | `ON DELETE CASCADE` ; `user_id` NULL = catalogue commun (`usableBy`, `src/modules/ingredients/ingredient-visibility.ts`) | `1788200000000-AddOwnerToIngredients.ts:9-11` |
+| `ingredients` | `UQ_ingredients_name_lower` | index unique partiel sur `LOWER(name)` `WHERE user_id IS NULL` : « Tomate » et « tomate » ne coexistent pas au catalogue | `1788200000000-AddOwnerToIngredients.ts:12-14` |
+| `ingredients` | `UQ_ingredients_user_name_lower` | la même unicité par compte, pour les ingrédients personnels | `1788200000000-AddOwnerToIngredients.ts:17-19` |
+| `ingredients` | `FK_ingredients_user` | `ON DELETE CASCADE` ; `user_id` NULL = catalogue commun (`usableBy`, `src/modules/ingredients/ingredient-visibility.ts`) | `1788200000000-AddOwnerToIngredients.ts:8-10` |
 | `meals` | `FK_meals_user` | `ON DELETE CASCADE` ; `user_id` NULL = recette de l'application | `1786000000000-MoveMealStateToUser.ts:22-24` |
+| `meals` | `CHK_meals_published_is_catalog` | `PUBLISHED` si et seulement si `user_id` est NULL : une recette acceptée n'a plus de propriétaire | `1788300000000-AddMealModeration.ts:21-23` |
+| `meals` | `FK_meals_submitted_by` | `ON DELETE SET NULL` : la recette publiée survit au compte de son auteur | `1788300000000-AddMealModeration.ts:10-12` |
 | `meal_ingredients` | `FK_mi_meal`, `FK_mi_ingredient` | cascade depuis le repas ; aucune action depuis l'ingrédient (suppression refusée s'il sert) | `1719795000000-InitMealsIngredients.ts:45-48` |
 | `user_meal_state` | `PK_user_meal_state` | clé composite `(user_id, meal_id)`, cascade des deux côtés | `1786000000000-MoveMealStateToUser.ts:47-51` |
 | `plans` | `UQ_plans_user` | index unique sur `user_id` : un plan par compte | `1785400000000-ReplaceWeeksWithSingletonPlan.ts:36` |

@@ -69,7 +69,7 @@ route est authentifiée sauf celles marquées `@Public()`.
 | `token` | Émission et vérification des JWT access et refresh | aucune |
 | `auth` | Inscription, login, refresh, stratégie Passport JWT | `POST /auth/register`, `/auth/login`, `/auth/refresh` (publiques, 5 req/min) |
 | `ingredients` | Catalogue d'ingrédients, unité par défaut, rayon | `GET /ingredients` ; `POST`, `PATCH` réservés `ADMIN` |
-| `meals` | Catalogue de recettes, recettes privées, tags, note par compte | `GET /meals`, `/meals/tags`, `/meals/:id`, `PATCH /meals/:id/state`, `POST /meals/:id/copy` ; `POST`, `PATCH`, `DELETE` : chacun sur ses recettes, le catalogue réservé `ADMIN` |
+| `meals` | Catalogue de recettes, recettes privées, tags, note par compte | `GET /meals`, `/meals/tags`, `/meals/:id`, `PATCH /meals/:id/state`, `POST /meals/:id/copy`, `/submit`, `/withdraw` ; `GET /meals/pending`, `POST /meals/:id/approve` et `/reject` réservés `ADMIN` ; `POST`, `PATCH`, `DELETE` : chacun sur ses recettes, le catalogue réservé `ADMIN` |
 | `plan` | Plan unique par utilisateur, créneaux, génération | `GET /plan`, `POST /plan/generate`, `PATCH /plan/slots/:slotId`, `POST /plan/slots/:slotId/suggest`, `POST /plan/slots/:slotId/move`, `DELETE /plan/slots` |
 | `shopping-list` | Liste de courses matérialisée | `GET /plan/shopping-list`, `POST .../sync`, CRUD `.../items` |
 

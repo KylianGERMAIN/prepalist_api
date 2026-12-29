@@ -11,6 +11,7 @@ et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
 - **Mes recettes** : tout compte crée, modifie et supprime ses propres recettes, privées, 200 au plus. `POST /meals/:id/copy` adapte une recette du catalogue sans la modifier, et `GET /meals?mine=true` ne liste que les siennes. Un admin crée toujours au catalogue, sauf `isPrivate`.
 - **Ingrédients personnels** : un compte crée l'ingrédient qui manque, visible de lui seul. Un admin peut l'accepter au catalogue ou le remplacer quand une recette est proposée (`POST /ingredients/:id/approve` et `/replace`).
+- **Sas à recettes** : un compte propose sa recette (`/submit`), la retire (`/withdraw`), cinq en attente au plus. Un admin lit la file (`GET /meals/pending`, doublons possibles signalés), corrige, accepte ou refuse avec un motif.
 
 ### Modifié
 

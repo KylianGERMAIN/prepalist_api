@@ -92,6 +92,27 @@ L'API ne relit pas le compte sur une requête authentifiée : `JwtStrategy.valid
 recopie le payload (`src/modules/auth/strategies/jwt.strategy.ts`). Un compte
 supprimé passe donc le guard tant que son access token n'a pas expiré.
 
+## Sas à recettes
+
+Chacun crée ses recettes et les propose ; l'admin décide de ce qui entre au catalogue
+([ADR 0009](adr/0009-sas-a-recettes.md)).
+
+```mermaid
+stateDiagram-v2
+    [*] --> PRIVATE: POST /meals
+    [*] --> PUBLISHED: POST /meals par un admin
+    PRIVATE --> PENDING: submit, par l'auteur
+    PENDING --> PRIVATE: withdraw, par l'auteur
+    PENDING --> PRIVATE: reject avec motif, par l'admin
+    PENDING --> PUBLISHED: approve, par l'admin
+```
+
+Chaque passage verrouille la recette (`MealsService.lock`), donc un seul gagne quand
+deux gestes se croisent. En attente, l'auteur ne modifie plus la recette ; l'admin
+peut la corriger. `approve` est refusé tant qu'un ingrédient personnel reste : l'admin
+l'accepte (`POST /ingredients/:id/approve`) ou le remplace (`/replace`), ce qui
+réconcilie les plans qui l'utilisent.
+
 ## Plan vers liste de courses
 
 Les items `DERIVED` sont recalculés depuis les créneaux dans la transaction qui
@@ -101,9 +122,8 @@ verrou : `PlanService.generate`, `updateSlot` (`suggest` passe par lui), `moveSl
 (`src/modules/plan/plan.service.ts`), ainsi que toute écriture sur un item de la
 liste. Côté recettes (`src/modules/meals/meals.service.ts`) :
 
-- `MealsService.update` fait `save(meal)` avant de prendre le moindre verrou ; seule
-  la réconciliation des plans concernés (`reconcilePlans`) passe sous verrou, plan
-  par plan ;
+- `MealsService.update` verrouille la recette (`FOR NO KEY UPDATE`), l'enregistre,
+  puis réconcilie les plans concernés (`reconcilePlans`), chacun sous son verrou ;
 - `MealsService.remove` verrouille d'abord tous les plans qui utilisent le repas,
   puis supprime et réconcilie.
 

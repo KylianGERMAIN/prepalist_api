@@ -5,7 +5,11 @@ import { PaginationQueryDto } from '../../../common/dto/paginated.dto';
 import { normalizeTag } from '../tag';
 
 export class MealQueryDto extends PaginationQueryDto {
-  @ApiProperty({ required: false, description: 'true = seulement les siens' })
+  @ApiProperty({
+    required: false,
+    description:
+      'true = seulement les siens, y compris ceux acceptés au catalogue',
+  })
   @IsOptional()
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()

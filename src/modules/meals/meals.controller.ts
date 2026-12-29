@@ -23,10 +23,14 @@ import {
   AuthUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { UserRole } from '../users/entities/user.entity';
 import { CreateMealDto } from './dto/create-meal.dto';
 import { MealQueryDto } from './dto/meal-query.dto';
 import { MealDto } from './dto/meal.dto';
 import { PaginatedMealsDto } from './dto/paginated-meals.dto';
+import { PendingMealDto } from './dto/pending-meal.dto';
+import { RejectMealDto } from './dto/reject-meal.dto';
 import { TagCountDto } from './dto/tag-count.dto';
 import { UpdateMealStateDto } from './dto/update-meal-state.dto';
 import { UpdateMealDto } from './dto/update-meal.dto';
@@ -55,6 +59,14 @@ export class MealsController {
     return this.meals.tags(userId);
   }
 
+  @Get('pending')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Recettes à valider (admin uniquement)' })
+  @ApiOkResponse({ type: [PendingMealDto] })
+  pending(@CurrentUser() user: AuthUser) {
+    return this.meals.pending(user);
+  }
+
   @Post()
   @ApiOperation({
     summary: 'Crée un repas : privé, ou au catalogue pour un admin',
@@ -69,6 +81,53 @@ export class MealsController {
   @ApiCreatedResponse({ type: MealDto })
   copy(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.meals.copy(user, id);
+  }
+
+  @Post(':id/submit')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Propose sa recette au catalogue' })
+  @ApiOkResponse({ type: MealDto })
+  submit(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.meals.submit(user, id);
+  }
+
+  @Post(':id/withdraw')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Retire sa proposition' })
+  @ApiOkResponse({ type: MealDto })
+  withdraw(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.meals.withdraw(user, id);
+  }
+
+  @Post(':id/approve')
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Accepte une recette au catalogue (admin uniquement)',
+  })
+  @ApiOkResponse({ type: MealDto })
+  approve(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.meals.approve(user, id);
+  }
+
+  @Post(':id/reject')
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Refuse une recette, avec un motif (admin uniquement)',
+  })
+  @ApiNoContentResponse()
+  reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectMealDto) {
+    return this.meals.reject(id, dto.note);
   }
 
   @Get(':id')

@@ -58,14 +58,22 @@ describe('MealsService', () => {
       create: jest.fn((x: unknown) => x),
       save: jest.fn((x: object) => Promise.resolve({ id: 'm1', ...x })),
       findOne: jest.fn(),
-      remove: jest.fn(() => Promise.resolve()),
+      remove: jest.fn(() => Promise.resolve({ affected: 1 })),
       update: jest.fn(() => Promise.resolve()),
       createQueryBuilder: jest.fn(detailQb),
       manager: {
         transaction: jest.fn(async (cb: (m: unknown) => unknown) =>
           cb({
-            save: (x: object) => meals.save(x),
-            remove: (x: object) => meals.remove(x),
+            createQueryBuilder: () => {
+              const qb = {
+                setLock: () => qb,
+                where: () => qb,
+                getOne: () => meals.findOne() as unknown,
+              };
+              return qb;
+            },
+            save: (_: unknown, x: object) => meals.save(x),
+            delete: meals.remove,
           }),
         ),
       },
@@ -204,14 +212,12 @@ describe('MealsService', () => {
     expect(reconcilePlans).toHaveBeenCalledWith(expect.anything(), ['p1']);
   });
 
-  it('update leaves ingredients untouched when omitted', async () => {
-    meals.findOne.mockResolvedValue({
-      id: 'm1',
-      ingredients: [{ id: 'old' }],
-    });
+  it('update leaves ingredients and status out when omitted', async () => {
+    meals.findOne.mockResolvedValue({ id: 'm1', status: 'PRIVATE' });
     await service.update(ADMIN, 'm1', { name: 'new' });
     const saved = meals.save.mock.calls[0][0];
-    expect(saved.ingredients).toEqual([{ id: 'old' }]);
+    expect(saved.ingredients).toBeUndefined();
+    expect(saved).not.toHaveProperty('status');
     expect(saved.name).toBe('new');
     expect(reconcilePlans).not.toHaveBeenCalled();
   });

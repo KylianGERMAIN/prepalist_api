@@ -48,6 +48,9 @@ describe('Gardes d’autorisation (e2e)', () => {
   // En couvrir une seule laisserait retirer le décorateur des autres sans qu'un
   // test bronche. Les droits sur `/meals` dépendent de la recette : own-meals.
   it.each([
+    ['get', '/meals/pending'],
+    ['post', `/meals/${SOME_UUID}/approve`],
+    ['post', `/meals/${SOME_UUID}/reject`],
     ['patch', `/ingredients/${SOME_UUID}`],
     ['post', `/ingredients/${SOME_UUID}/approve`],
     ['post', `/ingredients/${SOME_UUID}/replace`],

@@ -428,7 +428,7 @@
             "name": "mine",
             "required": false,
             "in": "query",
-            "description": "true = seulement les siens",
+            "description": "true = seulement les siens, y compris ceux acceptés au catalogue",
             "schema": {
               "type": "boolean"
             }
@@ -549,6 +549,36 @@
         ]
       }
     },
+    "/meals/pending": {
+      "get": {
+        "operationId": "MealsController_pending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PendingMealDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recettes à valider (admin uniquement)",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
     "/meals/{id}/copy": {
       "post": {
         "operationId": "MealsController_copy",
@@ -580,6 +610,153 @@
           }
         ],
         "summary": "Copie une recette visible dans ses recettes",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/submit": {
+      "post": {
+        "operationId": "MealsController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose sa recette au catalogue",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/withdraw": {
+      "post": {
+        "operationId": "MealsController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retire sa proposition",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/approve": {
+      "post": {
+        "operationId": "MealsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accepte une recette au catalogue (admin uniquement)",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/reject": {
+      "post": {
+        "operationId": "MealsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectMealDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Refuse une recette, avec un motif (admin uniquement)",
         "tags": [
           "meals"
         ]
@@ -1510,6 +1687,17 @@
               "PUBLISHED"
             ]
           },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Date de proposition, tant que la recette est en attente."
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motif du refus, jusqu’à la proposition suivante."
+          },
           "rating": {
             "type": "number",
             "nullable": true,
@@ -1536,6 +1724,8 @@
           "name",
           "userId",
           "status",
+          "submittedAt",
+          "reviewNote",
           "rating",
           "tags",
           "ingredientCount",
@@ -1582,6 +1772,148 @@
         "required": [
           "name",
           "count"
+        ]
+      },
+      "MealIngredient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ingredient": {
+            "$ref": "#/components/schemas/Ingredient"
+          },
+          "ingredientId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "ml",
+              "pièce",
+              "tranche",
+              "gousse",
+              "feuille",
+              "boîte",
+              "rouleau",
+              "boule",
+              "c.à.s",
+              "c.à.c"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "ingredient",
+          "ingredientId",
+          "quantity",
+          "unit"
+        ]
+      },
+      "SimilarMealDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PendingMealDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Compte propriétaire, null pour une recette de l’application."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PRIVATE",
+              "PENDING",
+              "PUBLISHED"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Date de proposition, tant que la recette est en attente."
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motif du refus, jusqu’à la proposition suivante."
+          },
+          "rating": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ingredientCount": {
+            "type": "number",
+            "description": "0 = repas à compléter, absent de la liste de courses."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MealIngredient"
+            }
+          },
+          "similar": {
+            "description": "Recettes du catalogue au nom proche : doublons possibles.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarMealDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "userId",
+          "status",
+          "submittedAt",
+          "reviewNote",
+          "rating",
+          "tags",
+          "ingredientCount",
+          "createdAt",
+          "description",
+          "ingredients",
+          "similar"
         ]
       },
       "MealIngredientDto": {
@@ -1650,46 +1982,6 @@
           "name"
         ]
       },
-      "MealIngredient": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "ingredient": {
-            "$ref": "#/components/schemas/Ingredient"
-          },
-          "ingredientId": {
-            "type": "string"
-          },
-          "quantity": {
-            "type": "number"
-          },
-          "unit": {
-            "type": "string",
-            "enum": [
-              "g",
-              "ml",
-              "pièce",
-              "tranche",
-              "gousse",
-              "feuille",
-              "boîte",
-              "rouleau",
-              "boule",
-              "c.à.s",
-              "c.à.c"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "ingredient",
-          "ingredientId",
-          "quantity",
-          "unit"
-        ]
-      },
       "MealDto": {
         "type": "object",
         "properties": {
@@ -1711,6 +2003,17 @@
               "PENDING",
               "PUBLISHED"
             ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Date de proposition, tant que la recette est en attente."
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motif du refus, jusqu’à la proposition suivante."
           },
           "rating": {
             "type": "number",
@@ -1748,12 +2051,27 @@
           "name",
           "userId",
           "status",
+          "submittedAt",
+          "reviewNote",
           "rating",
           "tags",
           "ingredientCount",
           "createdAt",
           "description",
           "ingredients"
+        ]
+      },
+      "RejectMealDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Motif, lu par l’auteur"
+          }
+        },
+        "required": [
+          "note"
         ]
       },
       "UpdateMealDto": {
