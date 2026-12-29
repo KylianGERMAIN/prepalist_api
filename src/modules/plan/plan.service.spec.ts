@@ -11,10 +11,11 @@ jest.mock('../shopping-list/derived-items', () => ({
   reconcileDerived: jest.fn(),
 }));
 
-const meal = (id: string, extra: Partial<{ rating: number }> = {}) => ({
+const meal = (id: string, tags: string[] = []) => ({
   id,
   rating: 3,
-  ...extra,
+  tags,
+  ingredientCount: 1,
 });
 
 const slot = (
@@ -242,23 +243,41 @@ describe('PlanService', () => {
       random.mockRestore();
     });
 
-    // 3 + 2 = 5 pour 5 étoiles, 3 + 0,4 = 3,4 pour 1 étoile.
-    it('pondère le tirage par la note', async () => {
-      const pick = async (random: number) => {
-        const target = slot('s1', 0, MealSlot.LUNCH);
-        plans.findOne.mockResolvedValue(planOf([target]));
-        meals.find.mockResolvedValue([
-          meal('top', { rating: 5 }),
-          meal('low', { rating: 1 }),
-        ]);
-        const spy = jest.spyOn(Math, 'random').mockReturnValue(random / 8.4);
-        await service.generate('u1');
-        spy.mockRestore();
-        return target.mealId;
-      };
+    const fullWeek = () =>
+      Array.from({ length: 7 }, (_, day) => [
+        slot(`l${day}`, day, MealSlot.LUNCH),
+        slot(`d${day}`, day, MealSlot.DINNER),
+      ]).flat();
+    const catalogue = [
+      meal('quiche', ['tarte']),
+      meal('flambée', ['tarte']),
+      ...Array.from({ length: 20 }, (_, i) => meal(`m${i}`)),
+    ];
 
-      expect(await pick(4.9)).toBe('top');
-      expect(await pick(5.1)).toBe('low');
+    it('pose exactement une tarte par semaine, restes compris', async () => {
+      meals.find.mockResolvedValue(catalogue);
+      for (let run = 0; run < 50; run++) {
+        const week = fullWeek();
+        plans.findOne.mockResolvedValue(planOf(week));
+
+        await service.generate('u1');
+
+        const tartes = new Set(
+          week.map((s) => s.mealId).filter((id) => !id?.startsWith('m')),
+        );
+        expect(tartes.size).toBe(1);
+      }
+    });
+
+    it('n’ajoute pas de tarte quand le plan en a déjà une', async () => {
+      const [first, ...rest] = fullWeek();
+      const chosen = { ...first, mealId: 'quiche', meal: catalogue[0] };
+      plans.findOne.mockResolvedValue(planOf([chosen, ...rest]));
+      meals.find.mockResolvedValue(catalogue);
+
+      await service.generate('u1');
+
+      expect(rest.every((s) => s.mealId?.startsWith('m'))).toBe(true);
     });
 
     it('ne prend pas un dîner dehors pour des restes', async () => {

@@ -22,3 +22,8 @@ export function lastWeekdayOnOrBefore(
   d.setUTCDate(d.getUTCDate() - diff);
   return d.toISOString().slice(0, 10);
 }
+
+export function isWeekend(startDate: string, dayIndex: number): boolean {
+  const start = new Date(`${startDate}T00:00:00Z`).getUTCDay();
+  return [0, 6].includes((start + dayIndex) % 7);
+}

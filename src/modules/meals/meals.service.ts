@@ -71,6 +71,9 @@ export class MealsService {
 
     const [items, total] = await qb
       .orderBy('meal.created_at', 'DESC')
+      // Un import en lot donne la même date à toutes ses recettes : sans départage,
+      // une recette peut sortir sur deux pages et une autre sur aucune.
+      .addOrderBy('meal.id')
       .skip(query.skip)
       .take(query.limit)
       .getManyAndCount();

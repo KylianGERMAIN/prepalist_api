@@ -19,7 +19,8 @@ import { UpdateSlotDto } from './dto/update-slot.dto';
 import { MealSlot, PlanSlot } from './entities/plan-slot.entity';
 import { Plan } from './entities/plan.entity';
 import { nextSlotOf } from './next-slot';
-import { lastWeekdayOnOrBefore, today } from './plan-dates';
+import { isTarte, pickMeal } from './meal-picker';
+import { isWeekend, lastWeekdayOnOrBefore, today } from './plan-dates';
 
 const LEFTOVER_PROBABILITY = 0.5; // dîner J -> déjeuner J+1
 const DEFAULT_DAY_COUNT = 7;
@@ -110,58 +111,59 @@ export class PlanService {
     return lastWeekdayOnOrBefore(today(), shoppingDay);
   }
 
-  /** Ne remplit que les créneaux vides : une assignation manuelle n'est jamais écrasée. */
+  /**
+   * Ne remplit que les créneaux vides : une assignation manuelle n'est jamais
+   * écrasée. Pose une tarte si le plan n'en a pas, et une seule.
+   */
   async generate(userId: string): Promise<Plan> {
     const plan = await this.ensureForUser(userId);
-    const meals = await this.meals.find();
-    if (meals.length === 0) {
-      throw new BadRequestException('Aucune recette pour générer le plan');
-    }
-    const candidates = await this.state.attachFor(userId, meals);
+    const candidates = await this.candidatesFor(userId);
 
-    const placed = new Map<string, number>();
-    const dinnerByDay = new Map<number, string>();
     const ordered = [...plan.slots].sort(this.compareSlots);
-    const changed: PlanSlot[] = [];
+    const empty = ordered.filter((slot) => !slot.away && !slot.mealId);
+    const toFill = new Set(empty);
+    const needsTarte =
+      candidates.some(isTarte) &&
+      !ordered.some((slot) => slot.meal && isTarte(slot.meal));
+    const tarteSlot = needsTarte
+      ? empty[Math.floor(Math.random() * empty.length)]
+      : undefined;
+
+    const placed = countMeals(ordered);
+    const dinnerByDay = new Map<number, string>();
 
     for (const slot of ordered) {
-      if (slot.away) {
-        continue;
-      }
-      if (slot.mealId) {
-        placed.set(slot.mealId, (placed.get(slot.mealId) ?? 0) + 1);
-        if (slot.slot === MealSlot.DINNER) {
-          dinnerByDay.set(slot.dayIndex, slot.mealId);
-        }
-        continue;
-      }
+      if (toFill.has(slot)) {
+        const prevDinner = dinnerByDay.get(slot.dayIndex - 1);
+        const useLeftover =
+          slot !== tarteSlot &&
+          slot.slot === MealSlot.LUNCH &&
+          prevDinner !== undefined &&
+          Math.random() < LEFTOVER_PROBABILITY;
 
-      const prevDinner = dinnerByDay.get(slot.dayIndex - 1);
-      const useLeftover =
-        slot.slot === MealSlot.LUNCH &&
-        prevDinner !== undefined &&
-        Math.random() < LEFTOVER_PROBABILITY;
-
-      const chosen = useLeftover
-        ? prevDinner
-        : this.pickWeighted(candidates, placed);
-
-      slot.mealId = chosen;
-      placed.set(chosen, (placed.get(chosen) ?? 0) + 1);
-      if (slot.slot === MealSlot.DINNER) {
-        dinnerByDay.set(slot.dayIndex, chosen);
+        const chosen = useLeftover
+          ? prevDinner
+          : pickMeal(candidates, {
+              ...dayContext(plan, slot),
+              placed,
+              tarte: slot === tarteSlot ? 'only' : 'none',
+            });
+        slot.mealId = chosen;
+        placed.set(chosen, (placed.get(chosen) ?? 0) + 1);
       }
-      changed.push(slot);
+      if (slot.mealId && slot.slot === MealSlot.DINNER) {
+        dinnerByDay.set(slot.dayIndex, slot.mealId);
+      }
     }
 
     // La seule colonne FK, sans la relation `meal` : chargée, elle écraserait au
     // save le mealId qu'on vient de poser.
-    if (changed.length > 0) {
+    if (empty.length > 0) {
       await this.plans.manager.transaction(async (manager) => {
         await lockPlan(manager, plan.id);
         await manager.save(
           PlanSlot,
-          changed.map((s) => ({
+          empty.map((s) => ({
             id: s.id,
             mealId: s.mealId,
           })) as DeepPartial<PlanSlot>[],
@@ -170,6 +172,23 @@ export class PlanService {
       });
     }
     return this.ensureForUser(userId);
+  }
+
+  /** Tire un autre repas pour ce créneau, selon les règles de `generate`. */
+  async suggest(userId: string, slotId: string): Promise<Plan> {
+    const plan = await this.ensureForUser(userId);
+    const slot = plan.slots.find((s) => s.id === slotId);
+    if (!slot) {
+      throw new NotFoundException('Créneau introuvable');
+    }
+    const others = plan.slots.filter((s) => s.id !== slotId);
+    const mealId = pickMeal(await this.candidatesFor(userId), {
+      ...dayContext(plan, slot),
+      placed: countMeals(others),
+      tarte: others.some((s) => s.meal && isTarte(s.meal)) ? 'none' : undefined,
+      excludedId: slot.mealId,
+    });
+    return this.updateSlot(userId, slotId, { mealId });
   }
 
   async updateSlot(
@@ -327,24 +346,27 @@ export class PlanService {
     return a.slot === b.slot ? 0 : a.slot === MealSlot.LUNCH ? -1 : 1;
   };
 
-  private pickWeighted(meals: MealView[], placed: Map<string, number>): string {
-    const weights = meals.map(
-      (meal) => this.baseScore(meal) * Math.pow(0.2, placed.get(meal.id) ?? 0),
-    );
-    const total = weights.reduce((sum, w) => sum + w, 0);
-    let r = Math.random() * total;
-    for (let i = 0; i < meals.length; i++) {
-      r -= weights[i];
-      // `< 0` (et non `<= 0`) pour qu'un poids nul ne capture jamais le tirage.
-      if (r < 0) {
-        return meals[i].id;
-      }
+  private async candidatesFor(userId: string): Promise<MealView[]> {
+    const meals = await this.meals.find();
+    if (meals.length === 0) {
+      throw new BadRequestException('Aucune recette à proposer');
     }
-    return meals[meals.length - 1].id;
+    return this.state.attachFor(userId, meals);
   }
+}
 
-  /** Le `3 +` reprend la fraîcheur maximale qu'avaient tous les repas : les proportions du tirage ne bougent pas. */
-  private baseScore(meal: MealView): number {
-    return 3 + ((meal.rating ?? 3) / 5) * 2; // 3.4 … 5
+function countMeals(slots: { mealId: string | null }[]): Map<string, number> {
+  const placed = new Map<string, number>();
+  for (const { mealId } of slots) {
+    if (mealId) placed.set(mealId, (placed.get(mealId) ?? 0) + 1);
   }
+  return placed;
+}
+
+/** Mois courant et non celui du créneau : `startDate` reste figée tant que le plan n'est pas vidé. */
+function dayContext(plan: { startDate: string }, slot: { dayIndex: number }) {
+  return {
+    month: Number(today().slice(5, 7)),
+    weekend: isWeekend(plan.startDate, slot.dayIndex),
+  };
 }

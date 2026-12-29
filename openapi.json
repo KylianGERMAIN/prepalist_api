@@ -701,6 +701,42 @@
         ]
       }
     },
+    "/plan/slots/{slotId}/suggest": {
+      "post": {
+        "operationId": "PlanController_suggest",
+        "parameters": [
+          {
+            "name": "slotId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remplace le repas d’un créneau par un autre, tiré au sort",
+        "tags": [
+          "plan"
+        ]
+      }
+    },
     "/plan/slots/{slotId}/move": {
       "post": {
         "operationId": "PlanController_moveSlot",
