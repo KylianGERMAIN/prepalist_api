@@ -1,6 +1,6 @@
 import './env';
 import { DataSource } from 'typeorm';
-import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
+import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions.js';
 import { dataSourceOptions } from '../src/config/data-source';
 
 // `DataSourceOptions` est l'union de tous les drivers : le spread n'y survit pas.
