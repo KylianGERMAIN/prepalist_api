@@ -97,7 +97,7 @@ supprimé passe donc le guard tant que son access token n'a pas expiré.
 Les items `DERIVED` sont recalculés depuis les créneaux dans la transaction qui
 modifie le plan, sous un verrou `SELECT ... FOR UPDATE` sur la ligne `plans`
 (`lockPlan`, `src/modules/shopping-list/derived-items.ts`). Écrivent sous ce
-verrou : `PlanService.generate`, `updateSlot`, `moveSlot` et `clearSlots`
+verrou : `PlanService.generate`, `updateSlot` (`suggest` passe par lui), `moveSlot` et `clearSlots`
 (`src/modules/plan/plan.service.ts`), ainsi que toute écriture sur un item de la
 liste. Côté recettes (`src/modules/meals/meals.service.ts`) :
 

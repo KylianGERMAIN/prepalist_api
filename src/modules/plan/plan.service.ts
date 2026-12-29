@@ -174,6 +174,23 @@ export class PlanService {
     return this.ensureForUser(userId);
   }
 
+  /** Tire un autre repas pour ce créneau, selon les règles de `generate`. */
+  async suggest(userId: string, slotId: string): Promise<Plan> {
+    const plan = await this.ensureForUser(userId);
+    const slot = plan.slots.find((s) => s.id === slotId);
+    if (!slot) {
+      throw new NotFoundException('Créneau introuvable');
+    }
+    const others = plan.slots.filter((s) => s.id !== slotId);
+    const mealId = pickMeal(await this.candidatesFor(userId), {
+      ...dayContext(plan, slot),
+      placed: countMeals(others),
+      tarte: others.some((s) => s.meal && isTarte(s.meal)) ? 'none' : undefined,
+      excludedId: slot.mealId,
+    });
+    return this.updateSlot(userId, slotId, { mealId });
+  }
+
   async updateSlot(
     userId: string,
     slotId: string,
@@ -332,7 +349,7 @@ export class PlanService {
   private async candidatesFor(userId: string): Promise<MealView[]> {
     const meals = await this.meals.find();
     if (meals.length === 0) {
-      throw new BadRequestException('Aucune recette pour générer le plan');
+      throw new BadRequestException('Aucune recette à proposer');
     }
     return this.state.attachFor(userId, meals);
   }

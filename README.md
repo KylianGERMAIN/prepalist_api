@@ -59,6 +59,7 @@ rétrograde pas le compte : repasser `role = 'USER'` en base.
   par `dayIndex` et non par date. `POST /plan/generate` (génération pondérée
   par la note + règle des restes), `PATCH /plan/slots/:slotId` (`alsoNext`
   recopie le créneau sur le suivant),
+  `POST /plan/slots/:slotId/suggest` (tire un autre repas),
   `DELETE /plan/slots` (vide les créneaux et les items dérivés, réancre
   `startDate` sur le jour de courses).
 - **Phase 3** — liste de courses : `GET /plan/shopping-list`, table matérialisée

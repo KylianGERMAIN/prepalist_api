@@ -7,6 +7,10 @@ et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Ajouté
+
+- **« Autre idée »** : `POST /plan/slots/:slotId/suggest` tire un autre repas pour un créneau.
+
 ### Modifié
 
 - **Génération du planning** : les notes comptent vraiment (un 5/5 sort quatre fois plus qu'un plat non noté, un 1/5 jamais), une tarte par semaine, plats `hiver` et `été` en saison seulement, plats `élaboré` le week-end, recettes sans ingrédients écartées.
