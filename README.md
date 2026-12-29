@@ -6,7 +6,7 @@ Architecture, modèle de données, flux, glossaire et décisions : [`docs/`](./d
 
 ## Prérequis
 
-- Node 20+ et pnpm
+- Node 22 (>= 22.22.3) et pnpm
 - Docker (pour Postgres local)
 
 ## Démarrage
