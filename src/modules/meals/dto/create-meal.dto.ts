@@ -10,11 +10,13 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { Trim } from '../../../common/trim';
 import { normalizeTags } from '../tag';
 import { MealIngredientDto } from './meal-ingredient.dto';
 
 export class CreateMealDto {
   @ApiProperty()
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)

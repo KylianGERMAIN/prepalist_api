@@ -7,10 +7,12 @@ import {
   MinLength,
 } from 'class-validator';
 import { Aisle } from '../../../common/aisle';
+import { Trim } from '../../../common/trim';
 import { Unit } from '../../../common/unit';
 
 export class CreateIngredientDto {
   @ApiProperty()
+  @Trim()
   @IsString()
   @MinLength(1)
   @MaxLength(120)

@@ -7,6 +7,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { Aisle } from '../../../common/aisle';
+import { Trim } from '../../../common/trim';
 
 export class ApproveIngredientDto {
   @ApiProperty({ enum: Aisle })
@@ -15,6 +16,7 @@ export class ApproveIngredientDto {
 
   @ApiProperty({ required: false, description: 'Nom corrigé, si besoin' })
   @IsOptional()
+  @Trim()
   @IsString()
   @MinLength(1)
   @MaxLength(120)
