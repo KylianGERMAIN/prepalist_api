@@ -19,9 +19,10 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
-import { UserRole } from '../users/entities/user.entity';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
 import { CreateMealDto } from './dto/create-meal.dto';
 import { MealQueryDto } from './dto/meal-query.dto';
 import { MealDto } from './dto/meal.dto';
@@ -40,7 +41,7 @@ export class MealsController {
   @Get()
   @ApiOperation({
     summary:
-      'Liste paginée du catalogue de repas (filtres tag/name/incomplete)',
+      'Liste paginée du catalogue de repas (filtres tag/name/incomplete/mine)',
   })
   @ApiOkResponse({ type: PaginatedMealsDto })
   findAll(@CurrentUser('id') userId: string, @Query() query: MealQueryDto) {
@@ -55,11 +56,19 @@ export class MealsController {
   }
 
   @Post()
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Crée un repas (admin uniquement)' })
+  @ApiOperation({
+    summary: 'Crée un repas : privé, ou au catalogue pour un admin',
+  })
   @ApiCreatedResponse({ type: MealDto })
-  create(@CurrentUser('id') userId: string, @Body() dto: CreateMealDto) {
-    return this.meals.create(userId, dto);
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateMealDto) {
+    return this.meals.create(user, dto);
+  }
+
+  @Post(':id/copy')
+  @ApiOperation({ summary: 'Copie une recette visible dans ses recettes' })
+  @ApiCreatedResponse({ type: MealDto })
+  copy(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.meals.copy(user, id);
   }
 
   @Get(':id')
@@ -73,27 +82,29 @@ export class MealsController {
   }
 
   @Patch(':id')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Met à jour la recette (admin uniquement)' })
+  @ApiOperation({
+    summary: 'Met à jour sa recette, ou celle du catalogue pour un admin',
+  })
   @ApiOkResponse({ type: MealDto })
   update(
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateMealDto,
   ) {
-    return this.meals.update(userId, id, dto);
+    return this.meals.update(user, id, dto);
   }
 
   @Delete(':id')
-  @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Supprime un repas (admin uniquement)' })
+  @ApiOperation({
+    summary: 'Supprime sa recette, ou celle du catalogue pour un admin',
+  })
   @ApiNoContentResponse()
   remove(
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.meals.remove(userId, id);
+    return this.meals.remove(user, id);
   }
 
   @Patch(':id/state')

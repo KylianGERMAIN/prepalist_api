@@ -333,6 +333,15 @@
             }
           },
           {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "true = seulement les siens",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "incomplete",
             "required": false,
             "in": "query",
@@ -377,7 +386,7 @@
             "bearer": []
           }
         ],
-        "summary": "Liste paginée du catalogue de repas (filtres tag/name/incomplete)",
+        "summary": "Liste paginée du catalogue de repas (filtres tag/name/incomplete/mine)",
         "tags": [
           "meals"
         ]
@@ -412,7 +421,7 @@
             "bearer": []
           }
         ],
-        "summary": "Crée un repas (admin uniquement)",
+        "summary": "Crée un repas : privé, ou au catalogue pour un admin",
         "tags": [
           "meals"
         ]
@@ -443,6 +452,42 @@
           }
         ],
         "summary": "Tags existants, les plus utilisés en tête",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/copy": {
+      "post": {
+        "operationId": "MealsController_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Copie une recette visible dans ses recettes",
         "tags": [
           "meals"
         ]
@@ -522,7 +567,7 @@
             "bearer": []
           }
         ],
-        "summary": "Met à jour la recette (admin uniquement)",
+        "summary": "Met à jour sa recette, ou celle du catalogue pour un admin",
         "tags": [
           "meals"
         ]
@@ -549,7 +594,7 @@
             "bearer": []
           }
         ],
-        "summary": "Supprime un repas (admin uniquement)",
+        "summary": "Supprime sa recette, ou celle du catalogue pour un admin",
         "tags": [
           "meals"
         ]
@@ -1457,6 +1502,10 @@
             "items": {
               "$ref": "#/components/schemas/MealIngredientDto"
             }
+          },
+          "isPrivate": {
+            "type": "boolean",
+            "description": "true = visible de son seul auteur. Défaut : false pour un admin, true sinon ; false est refusé à un compte normal."
           }
         },
         "required": [

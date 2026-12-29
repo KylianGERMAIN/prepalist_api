@@ -1,12 +1,16 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PaginatedDto } from '../../common/dto/paginated.dto';
 import { Ingredient } from '../ingredients/entities/ingredient.entity';
+import { UserRole } from '../users/entities/user.entity';
 import { CreateMealDto } from './dto/create-meal.dto';
 import { MealIngredientDto } from './dto/meal-ingredient.dto';
 import { MealQueryDto } from './dto/meal-query.dto';
@@ -23,6 +27,10 @@ import { Meal, MealStatus } from './entities/meal.entity';
 import { MealStateService, MealView } from './meal-state.service';
 import { visibleTo } from './meal-visibility';
 
+const MAX_OWN_MEALS = 200;
+
+const isAdmin = (user: AuthUser): boolean => user.role === UserRole.ADMIN;
+
 @Injectable()
 export class MealsService {
   constructor(
@@ -34,21 +42,51 @@ export class MealsService {
     private readonly state: MealStateService,
   ) {}
 
-  /** Création réservée à l'admin : la recette entre au catalogue de l'application. */
-  async create(userId: string, dto: CreateMealDto): Promise<MealView> {
+  /** Au catalogue pour l'admin, sauf `isPrivate` ; toujours privée pour un autre compte. */
+  async create(user: AuthUser, dto: CreateMealDto): Promise<MealView> {
+    const isPrivate = dto.isPrivate ?? !isAdmin(user);
+    if (!isPrivate && !isAdmin(user)) {
+      throw new ForbiddenException('Seul un admin publie au catalogue');
+    }
+    if (isPrivate) await this.assertRoomFor(user);
     const meal = this.meals.create({
       name: dto.name,
-      userId: null,
-      status: MealStatus.PUBLISHED,
+      userId: isPrivate ? user.id : null,
+      status: isPrivate ? MealStatus.PRIVATE : MealStatus.PUBLISHED,
       tags: dto.tags ?? [],
       description: dto.description ?? null,
       ingredients: await this.buildIngredients(dto.ingredients ?? []),
     });
     const saved = await this.meals.save(meal);
-    await this.adoptDefaultUnits(dto.ingredients ?? []);
+    if (isAdmin(user)) await this.adoptDefaultUnits(dto.ingredients ?? []);
     // Relit : les lignes de buildIngredients n'ont pas leur relation `ingredient`
     // hydratée, la réponse omettrait le nom de l'ingrédient.
-    return this.findOneFor(userId, saved.id);
+    return this.findOneFor(user.id, saved.id);
+  }
+
+  /** Copie privée d'une recette visible : la modifier ne touche pas l'original. */
+  async copy(user: AuthUser, id: string): Promise<MealView> {
+    const { name, tags, description, ingredients } = await this.findOne(
+      user.id,
+      id,
+    );
+    return this.create(user, {
+      name,
+      tags,
+      description,
+      ingredients,
+      isPrivate: true,
+    });
+  }
+
+  private async assertRoomFor(user: AuthUser): Promise<void> {
+    if (isAdmin(user)) return;
+    const count = await this.meals.countBy({ userId: user.id });
+    if (count >= MAX_OWN_MEALS) {
+      throw new ConflictException(
+        `Tu as atteint la limite de ${MAX_OWN_MEALS} recettes`,
+      );
+    }
   }
 
   /** Sans les `ingredients` : la liste n'expose qu'un résumé (MealSummaryDto). */
@@ -58,6 +96,9 @@ export class MealsService {
   ): Promise<PaginatedDto<MealView>> {
     const qb = this.meals.createQueryBuilder('meal').where(visibleTo(userId));
 
+    if (query.mine) {
+      qb.andWhere('meal.user_id = :userId', { userId });
+    }
     if (query.name) {
       qb.andWhere('meal.name ILIKE :name', { name: `%${query.name}%` });
     }
@@ -123,13 +164,22 @@ export class MealsService {
     return (await this.state.attachFor(userId, [meal]))[0];
   }
 
+  /** Son auteur, ou l'admin pour le catalogue ; la recette privée d'un autre reste introuvable. */
+  private async findEditable(user: AuthUser, id: string): Promise<Meal> {
+    const meal = await this.findOne(user.id, id);
+    if (meal.userId !== user.id && !isAdmin(user)) {
+      throw new ForbiddenException('Seul un admin modifie le catalogue');
+    }
+    return meal;
+  }
+
   /** `dto.ingredients` remplace la liste entière, il ne la complète pas. */
   async update(
-    userId: string,
+    user: AuthUser,
     id: string,
     dto: UpdateMealDto,
   ): Promise<MealView> {
-    const meal = await this.findOne(userId, id);
+    const meal = await this.findEditable(user, id);
 
     if (dto.name !== undefined) meal.name = dto.name;
     if (dto.tags !== undefined) meal.tags = dto.tags;
@@ -144,13 +194,13 @@ export class MealsService {
         await reconcilePlans(manager, await planIdsUsingMeal(manager, id));
       }
     });
-    await this.adoptDefaultUnits(dto.ingredients ?? []);
+    if (isAdmin(user)) await this.adoptDefaultUnits(dto.ingredients ?? []);
     // Même raison que dans `create` : la réponse doit avoir la forme du GET.
-    return this.findOneFor(userId, id);
+    return this.findOneFor(user.id, id);
   }
 
-  async remove(userId: string, id: string): Promise<void> {
-    const meal = await this.findOne(userId, id);
+  async remove(user: AuthUser, id: string): Promise<void> {
+    const meal = await this.findEditable(user, id);
     await this.meals.manager.transaction(async (manager) => {
       // Lus avant : la suppression passe `meal_id` à NULL sur les créneaux. Plans
       // verrouillés avant ce SET NULL, dans l'ordre de toute autre écriture sur
@@ -174,8 +224,8 @@ export class MealsService {
     return this.findOneFor(userId, id);
   }
 
-  // Seul chemin qui donne une unité à un ingrédient créé sans : le front le crée
-  // avant que la ligne ait la sienne, et aucune route ne la fixe après coup.
+  // Donne une unité à un ingrédient créé sans : le front le crée avant que la ligne
+  // ait la sienne. Admin seulement, le catalogue d'ingrédients est commun.
   private async adoptDefaultUnits(items: MealIngredientDto[]): Promise<void> {
     for (const item of items) {
       await this.ingredients.update(
