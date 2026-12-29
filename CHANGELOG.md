@@ -7,6 +7,8 @@ et le projet respecte le [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
 ### Ajouté
 
 - **« Autre idée »** : `POST /plan/slots/:slotId/suggest` tire un autre repas pour un créneau.
