@@ -255,7 +255,99 @@
             "bearer": []
           }
         ],
-        "summary": "Ajoute un ingrédient au catalogue (admin uniquement)",
+        "summary": "Crée un ingrédient : personnel, ou au catalogue pour un admin",
+        "tags": [
+          "ingredients"
+        ]
+      }
+    },
+    "/ingredients/{id}/approve": {
+      "post": {
+        "operationId": "IngredientsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIngredientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ingredient"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accepte au catalogue un ingrédient soumis (admin uniquement)",
+        "tags": [
+          "ingredients"
+        ]
+      }
+    },
+    "/ingredients/{id}/replace": {
+      "post": {
+        "operationId": "IngredientsController_replace",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceIngredientDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ingredient"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remplace un ingrédient soumis par un du catalogue (admin uniquement)",
         "tags": [
           "ingredients"
         ]
@@ -333,6 +425,15 @@
             }
           },
           {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "true = seulement les siens, y compris ceux acceptés au catalogue",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "incomplete",
             "required": false,
             "in": "query",
@@ -377,7 +478,7 @@
             "bearer": []
           }
         ],
-        "summary": "Liste paginée du catalogue de repas (filtres tag/name/incomplete)",
+        "summary": "Liste paginée du catalogue de repas (filtres tag/name/incomplete/mine)",
         "tags": [
           "meals"
         ]
@@ -412,7 +513,7 @@
             "bearer": []
           }
         ],
-        "summary": "Crée un repas (admin uniquement)",
+        "summary": "Crée un repas : privé, ou au catalogue pour un admin",
         "tags": [
           "meals"
         ]
@@ -443,6 +544,256 @@
           }
         ],
         "summary": "Tags existants, les plus utilisés en tête",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/pending": {
+      "get": {
+        "operationId": "MealsController_pending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PendingMealDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recettes à valider (admin uniquement)",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/pending/count": {
+      "get": {
+        "operationId": "MealsController_countPending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingCountDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Nombre de recettes à valider (admin uniquement)",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/copy": {
+      "post": {
+        "operationId": "MealsController_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Copie une recette visible dans ses recettes",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/submit": {
+      "post": {
+        "operationId": "MealsController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose sa recette au catalogue",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/withdraw": {
+      "post": {
+        "operationId": "MealsController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retire sa proposition",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/approve": {
+      "post": {
+        "operationId": "MealsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveMealDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accepte une recette au catalogue (admin uniquement)",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/meals/{id}/reject": {
+      "post": {
+        "operationId": "MealsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectMealDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Refuse une recette, avec un motif (admin uniquement)",
         "tags": [
           "meals"
         ]
@@ -522,7 +873,7 @@
             "bearer": []
           }
         ],
-        "summary": "Met à jour la recette (admin uniquement)",
+        "summary": "Met à jour sa recette, ou celle du catalogue pour un admin",
         "tags": [
           "meals"
         ]
@@ -549,7 +900,7 @@
             "bearer": []
           }
         ],
-        "summary": "Supprime un repas (admin uniquement)",
+        "summary": "Supprime sa recette, ou celle du catalogue pour un admin",
         "tags": [
           "meals"
         ]
@@ -1179,6 +1530,11 @@
           "name": {
             "type": "string"
           },
+          "userId": {
+            "type": "string",
+            "nullable": true,
+            "description": "null = catalogue commun ; sinon compte qui l’a créé, seul à le voir."
+          },
           "defaultUnit": {
             "type": "string",
             "enum": [
@@ -1217,6 +1573,7 @@
         "required": [
           "id",
           "name",
+          "userId",
           "defaultUnit",
           "aisle"
         ]
@@ -1264,6 +1621,46 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "ApproveIngredientDto": {
+        "type": "object",
+        "properties": {
+          "aisle": {
+            "type": "string",
+            "enum": [
+              "PRODUCE",
+              "BAKERY",
+              "MEAT_FISH",
+              "DAIRY",
+              "CHEESE_DELI",
+              "PANTRY_SAVORY",
+              "PANTRY_SWEET",
+              "FROZEN",
+              "DRINKS",
+              "HOUSEHOLD",
+              "OTHER"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Nom corrigé, si besoin"
+          }
+        },
+        "required": [
+          "aisle"
+        ]
+      },
+      "ReplaceIngredientDto": {
+        "type": "object",
+        "properties": {
+          "ingredientId": {
+            "type": "string",
+            "description": "Ingrédient du catalogue à utiliser à la place"
+          }
+        },
+        "required": [
+          "ingredientId"
         ]
       },
       "UpdateIngredientDto": {
@@ -1327,6 +1724,17 @@
               "PUBLISHED"
             ]
           },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Date de proposition, tant que la recette est en attente."
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motif du refus, jusqu’à la proposition suivante."
+          },
           "rating": {
             "type": "number",
             "nullable": true,
@@ -1353,6 +1761,8 @@
           "name",
           "userId",
           "status",
+          "submittedAt",
+          "reviewNote",
           "rating",
           "tags",
           "ingredientCount",
@@ -1398,6 +1808,159 @@
         },
         "required": [
           "name",
+          "count"
+        ]
+      },
+      "MealIngredient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ingredient": {
+            "$ref": "#/components/schemas/Ingredient"
+          },
+          "ingredientId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "ml",
+              "pièce",
+              "tranche",
+              "gousse",
+              "feuille",
+              "boîte",
+              "rouleau",
+              "boule",
+              "c.à.s",
+              "c.à.c"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "ingredient",
+          "ingredientId",
+          "quantity",
+          "unit"
+        ]
+      },
+      "SimilarMealDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PendingMealDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Compte propriétaire, null pour une recette de l’application."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PRIVATE",
+              "PENDING",
+              "PUBLISHED"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Date de proposition, tant que la recette est en attente."
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motif du refus, jusqu’à la proposition suivante."
+          },
+          "rating": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ingredientCount": {
+            "type": "number",
+            "description": "0 = repas à compléter, absent de la liste de courses."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MealIngredient"
+            }
+          },
+          "similar": {
+            "description": "Recettes du catalogue au nom proche : doublons possibles.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarMealDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "userId",
+          "status",
+          "submittedAt",
+          "reviewNote",
+          "rating",
+          "tags",
+          "ingredientCount",
+          "createdAt",
+          "description",
+          "ingredients",
+          "similar"
+        ]
+      },
+      "PendingCountDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
           "count"
         ]
       },
@@ -1457,50 +2020,14 @@
             "items": {
               "$ref": "#/components/schemas/MealIngredientDto"
             }
+          },
+          "isPrivate": {
+            "type": "boolean",
+            "description": "true = visible de son seul auteur. Défaut : false pour un admin, true sinon ; false est refusé à un compte normal."
           }
         },
         "required": [
           "name"
-        ]
-      },
-      "MealIngredient": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "ingredient": {
-            "$ref": "#/components/schemas/Ingredient"
-          },
-          "ingredientId": {
-            "type": "string"
-          },
-          "quantity": {
-            "type": "number"
-          },
-          "unit": {
-            "type": "string",
-            "enum": [
-              "g",
-              "ml",
-              "pièce",
-              "tranche",
-              "gousse",
-              "feuille",
-              "boîte",
-              "rouleau",
-              "boule",
-              "c.à.s",
-              "c.à.c"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "ingredient",
-          "ingredientId",
-          "quantity",
-          "unit"
         ]
       },
       "MealDto": {
@@ -1524,6 +2051,17 @@
               "PENDING",
               "PUBLISHED"
             ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Date de proposition, tant que la recette est en attente."
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "Motif du refus, jusqu’à la proposition suivante."
           },
           "rating": {
             "type": "number",
@@ -1561,12 +2099,46 @@
           "name",
           "userId",
           "status",
+          "submittedAt",
+          "reviewNote",
           "rating",
           "tags",
           "ingredientCount",
           "createdAt",
           "description",
           "ingredients"
+        ]
+      },
+      "ApproveMealDto": {
+        "type": "object",
+        "properties": {
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Celui de la file : une recette retirée puis reproposée entre-temps est refusée (409)"
+          }
+        },
+        "required": [
+          "submittedAt"
+        ]
+      },
+      "RejectMealDto": {
+        "type": "object",
+        "properties": {
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Celui de la file : une recette retirée puis reproposée entre-temps est refusée (409)"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Motif, lu par l’auteur"
+          }
+        },
+        "required": [
+          "submittedAt",
+          "note"
         ]
       },
       "UpdateMealDto": {
@@ -1593,6 +2165,11 @@
             "items": {
               "$ref": "#/components/schemas/MealIngredientDto"
             }
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Exigé sur une recette en attente : celui de la file, 409 si elle a été reproposée depuis"
           }
         }
       },

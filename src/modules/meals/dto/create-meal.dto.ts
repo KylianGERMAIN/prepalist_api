@@ -3,17 +3,20 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { Trim } from '../../../common/trim';
 import { normalizeTags } from '../tag';
 import { MealIngredientDto } from './meal-ingredient.dto';
 
 export class CreateMealDto {
   @ApiProperty()
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
@@ -55,7 +58,17 @@ export class CreateMealDto {
   @ApiProperty({ required: false, type: [MealIngredientDto] })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => MealIngredientDto)
   ingredients?: MealIngredientDto[];
+
+  @ApiProperty({
+    required: false,
+    description:
+      'true = visible de son seul auteur. Défaut : false pour un admin, true sinon ; false est refusé à un compte normal.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isPrivate?: boolean;
 }

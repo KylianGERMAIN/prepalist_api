@@ -9,6 +9,7 @@ import { DeepPartial, FindOptionsRelations, Repository } from 'typeorm';
 import { isUniqueViolation } from '../../common/postgres-errors';
 import { Meal } from '../meals/entities/meal.entity';
 import { MealStateService, MealView } from '../meals/meal-state.service';
+import { visibleTo } from '../meals/meal-visibility';
 import { lockPlan, reconcileDerived } from '../shopping-list/derived-items';
 import {
   ShoppingItemSource,
@@ -217,7 +218,9 @@ export class PlanService {
     }
     if (dto.mealId !== undefined && !dto.away) {
       if (dto.mealId !== null) {
-        const meal = await this.meals.findOne({ where: { id: dto.mealId } });
+        const meal = await this.meals.findOne({
+          where: visibleTo(userId, { id: dto.mealId }),
+        });
         if (!meal) {
           throw new BadRequestException('Repas introuvable');
         }
@@ -347,7 +350,7 @@ export class PlanService {
   };
 
   private async candidatesFor(userId: string): Promise<MealView[]> {
-    const meals = await this.meals.find();
+    const meals = await this.meals.find({ where: visibleTo(userId) });
     if (meals.length === 0) {
       throw new BadRequestException('Aucune recette à proposer');
     }

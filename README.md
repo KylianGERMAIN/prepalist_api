@@ -33,7 +33,8 @@ pnpm start:dev                # http://localhost:3000  ·  Swagger sur /docs (ho
 
 ## Comptes administrateurs
 
-Le CRUD du catalogue (`meals`, `ingredients`) est réservé au rôle `ADMIN` ;
+Chacun gère ses recettes et ses ingrédients ; le catalogue commun et la validation
+des propositions sont réservés au rôle `ADMIN` ;
 `/auth/register` crée toujours un `USER`, même pour un email listé : l'inscription
 ne prouve pas que l'email appartient à celui qui le saisit. Pour promouvoir un
 compte sans SQL, **dans cet ordre** :

@@ -19,6 +19,21 @@ export class MealSummaryDto {
   @ApiProperty({ enum: MealStatus })
   status!: MealStatus;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Date de proposition, tant que la recette est en attente.',
+  })
+  submittedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Motif du refus, jusqu’à la proposition suivante.',
+  })
+  reviewNote!: string | null;
+
   @ApiProperty({ type: Number, nullable: true, minimum: 1, maximum: 5 })
   rating!: number | null;
 
