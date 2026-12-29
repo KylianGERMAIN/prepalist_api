@@ -81,7 +81,7 @@ describe('pickMeal', () => {
   it('pénalise un repas déjà placé et écarte le repas exclu', () => {
     const meals = [meal('a'), meal('b')];
     expect(share(meals, 'a', { placed: new Map([['a', 1]]) })).toBeCloseTo(
-      0.2 / 1.2,
+      0.05 / 1.05,
       2,
     );
     expect(reachable(meals, { excludedId: 'a' })).toEqual(['b']);

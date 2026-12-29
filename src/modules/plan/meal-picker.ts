@@ -2,7 +2,7 @@ import { MealView } from '../meals/meal-state.service';
 
 export const TARTE_TAG = 'tarte';
 const ELABORATE_TAG = 'élaboré';
-const REPEAT_PENALTY = 0.2;
+const REPEAT_PENALTY = 0.05;
 
 /** Poids de tirage par note ; un plat non noté pèse comme un 3/5. */
 const RATING_WEIGHT: Record<number, number> = {

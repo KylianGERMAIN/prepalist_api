@@ -94,13 +94,19 @@ describe('Autre idée (e2e)', () => {
 
   it('remplit aussi un créneau vide ou « dehors »', async () => {
     const carbo = await addMeal('Carbo');
-    const [slot] = await slots();
-    await patch(slot.id, { away: true });
+    const [away, empty] = await slots();
+    await patch(away.id, { away: true });
 
-    await suggest(slot.id).expect(200);
+    await suggest(away.id).expect(200);
+    await suggest(empty.id).expect(200);
 
-    const after = (await slots()).find((s) => s.id === slot.id);
-    expect(after).toMatchObject({ mealId: carbo, away: false });
+    const after = await slots();
+    for (const { id } of [away, empty]) {
+      expect(after.find((s) => s.id === id)).toMatchObject({
+        mealId: carbo,
+        away: false,
+      });
+    }
   });
 
   it('ne propose pas une deuxième tarte', async () => {
