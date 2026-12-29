@@ -48,13 +48,14 @@ describe('Gardes d’autorisation (e2e)', () => {
   // En couvrir une seule laisserait retirer le décorateur des autres sans qu'un
   // test bronche. Les droits sur `/meals` dépendent de la recette : own-meals.
   it.each([
-    ['post', '/ingredients'],
     ['patch', `/ingredients/${SOME_UUID}`],
+    ['post', `/ingredients/${SOME_UUID}/approve`],
+    ['post', `/ingredients/${SOME_UUID}/replace`],
   ] as const)('refuse %s %s à un USER', async (method, path) => {
     await request(app.getHttpServer())
       [method](path)
       .set(...bearer(user))
-      .send({ name: 'Pâtes' })
+      .send({})
       .expect(403);
   });
 
