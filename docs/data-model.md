@@ -127,7 +127,7 @@ la main (`CLAUDE.md`, section « Règles de code »).
 - `plans.day_count` : `7` ; `plan_slots.servings` : `1` ; `plan_slots.away` : `false`.
 - `shopping_list_items.checked` et `dismissed` : `false`.
 - `meals.status` : défaut de colonne `PRIVATE`, mais `MealsService.create` écrit
-  `PUBLISHED` ; les recettes existantes au moment de la migration ont été passées en
+  `PUBLISHED` pour une recette de catalogue ; les recettes existantes au moment de la migration ont été passées en
   `PUBLISHED`.
 
 ## Ce qui a disparu

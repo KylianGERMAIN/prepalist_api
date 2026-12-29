@@ -10,6 +10,8 @@ jest.mock('../shopping-list/derived-items', () => ({
   reconcilePlans: jest.fn(),
 }));
 
+const ADMIN = { id: 'u1', email: 'admin@prepalist.test', role: 'ADMIN' };
+
 describe('MealsService', () => {
   let service: MealsService;
   let meals: {
@@ -94,7 +96,7 @@ describe('MealsService', () => {
         { ingredientId: 'i1', ingredient: { name: 'Curry en poudre' } },
       ],
     });
-    const meal = await service.create('u1', {
+    const meal = await service.create(ADMIN, {
       name: 'Curry',
       ingredients: [
         { ingredientId: 'i1', quantity: 1, unit: Unit.GRAM },
@@ -115,7 +117,7 @@ describe('MealsService', () => {
   it('create files the meal under the app catalogue', async () => {
     ingredients.find.mockResolvedValue([]);
     meals.findOne.mockResolvedValue({ id: 'm1', ingredients: [] });
-    await service.create('u1', { name: 'Curry' });
+    await service.create(ADMIN, { name: 'Curry' });
     expect(meals.create).toHaveBeenCalledWith(
       expect.objectContaining({ userId: null, status: 'PUBLISHED' }),
     );
@@ -124,7 +126,7 @@ describe('MealsService', () => {
   it('create rejects an unknown ingredient', async () => {
     ingredients.find.mockResolvedValue([{ id: 'i1' }]); // 1 trouvé sur 2 demandés
     await expect(
-      service.create('u1', {
+      service.create(ADMIN, {
         name: 'Curry',
         ingredients: [
           { ingredientId: 'i1', quantity: 1, unit: Unit.GRAM },
@@ -180,7 +182,7 @@ describe('MealsService', () => {
 
   it('remove deletes a meal', async () => {
     meals.findOne.mockResolvedValue({ id: 'm1' });
-    await service.remove('u1', 'm1');
+    await service.remove(ADMIN, 'm1');
     expect(meals.remove).toHaveBeenCalled();
     expect(reconcilePlans).toHaveBeenCalledWith(expect.anything(), ['p1']);
   });
@@ -192,7 +194,7 @@ describe('MealsService', () => {
       ingredients: [{ id: 'old' }],
     });
     ingredients.find.mockResolvedValue([{ id: 'i1' }]);
-    await service.update('u1', 'm1', {
+    await service.update(ADMIN, 'm1', {
       name: 'new',
       ingredients: [{ ingredientId: 'i1', quantity: 1, unit: Unit.GRAM }],
     });
@@ -207,7 +209,7 @@ describe('MealsService', () => {
       id: 'm1',
       ingredients: [{ id: 'old' }],
     });
-    await service.update('u1', 'm1', { name: 'new' });
+    await service.update(ADMIN, 'm1', { name: 'new' });
     const saved = meals.save.mock.calls[0][0];
     expect(saved.ingredients).toEqual([{ id: 'old' }]);
     expect(saved.name).toBe('new');
@@ -217,7 +219,7 @@ describe('MealsService', () => {
   it('update rejects a duplicated ingredient', async () => {
     meals.findOne.mockResolvedValue({ id: 'm1', ingredients: [] });
     await expect(
-      service.update('u1', 'm1', {
+      service.update(ADMIN, 'm1', {
         ingredients: [
           { ingredientId: 'i1', quantity: 1, unit: Unit.GRAM },
           { ingredientId: 'i1', quantity: 2, unit: Unit.GRAM },
