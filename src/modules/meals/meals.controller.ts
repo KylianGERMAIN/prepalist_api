@@ -25,6 +25,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../users/entities/user.entity';
+import { ApproveMealDto } from './dto/approve-meal.dto';
 import { CreateMealDto } from './dto/create-meal.dto';
 import { MealQueryDto } from './dto/meal-query.dto';
 import { MealDto } from './dto/meal.dto';
@@ -115,8 +116,9 @@ export class MealsController {
   approve(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApproveMealDto,
   ) {
-    return this.meals.approve(user, id);
+    return this.meals.approve(user, id, dto.submittedAt);
   }
 
   @Post(':id/reject')
@@ -127,7 +129,7 @@ export class MealsController {
   })
   @ApiNoContentResponse()
   reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectMealDto) {
-    return this.meals.reject(id, dto.note);
+    return this.meals.reject(id, dto);
   }
 
   @Get(':id')

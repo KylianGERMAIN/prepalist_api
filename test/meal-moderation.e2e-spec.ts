@@ -73,8 +73,19 @@ describe('Sas à recettes (e2e)', () => {
     });
   const act = (as: TestUser, id: string, action: string, status: number) =>
     call(as, 'post', `/meals/${id}/${action}`, status);
-  const reject = (id: string, status = 204, note = 'Trop vague') =>
-    call(admin, 'post', `/meals/${id}/reject`, status, { note });
+  // `submittedAt` tel que l'admin le lit dans la file.
+  const seenAt = async (id: string) =>
+    (await queue()).find((m) => m.id === id)?.submittedAt ??
+    new Date().toISOString();
+  const approve = async (id: string, status = 200) =>
+    call(admin, 'post', `/meals/${id}/approve`, status, {
+      submittedAt: await seenAt(id),
+    });
+  const reject = async (id: string, status = 204, note = 'Trop vague') =>
+    call(admin, 'post', `/meals/${id}/reject`, status, {
+      note,
+      submittedAt: await seenAt(id),
+    });
   const queue = async () =>
     (await call(admin, 'get', '/meals/pending', 200)) as unknown as MealBody[];
   const names = async (as: TestUser, query = '') =>
@@ -102,7 +113,7 @@ describe('Sas à recettes (e2e)', () => {
       reviewNote: null,
     });
 
-    expect(await act(admin, id, 'approve', 200)).toMatchObject({
+    expect(await approve(id, 200)).toMatchObject({
       status: 'PUBLISHED',
       userId: null,
       submittedAt: null,
@@ -137,7 +148,7 @@ describe('Sas à recettes (e2e)', () => {
   it('n’accepte aucun passage interdit', async () => {
     const { id } = await create(alice);
     await act(alice, id, 'withdraw', 409);
-    await act(admin, id, 'approve', 409);
+    await approve(id, 409);
     await reject(id, 409);
     await act(bob, id, 'submit', 404);
 
@@ -146,8 +157,8 @@ describe('Sas à recettes (e2e)', () => {
     await act(bob, id, 'withdraw', 404);
     await reject(id, 400, '   ');
 
-    await act(admin, id, 'approve', 200);
-    await act(admin, id, 'approve', 409);
+    await approve(id, 200);
+    await approve(id, 409);
     await act(alice, id, 'withdraw', 404);
     await call(alice, 'patch', `/meals/${id}`, 403, { name: 'Repris' });
     await call(alice, 'delete', `/meals/${id}`, 403);
@@ -166,12 +177,12 @@ describe('Sas à recettes (e2e)', () => {
       userId: expect.any(String) as string,
     });
 
-    const refusal = await act(admin, id, 'approve', 409);
+    const refusal = await approve(id, 409);
     expect(JSON.stringify(refusal)).toContain('Tahini');
     await call(admin, 'post', `/ingredients/${tahini.id}/approve`, 200, {
       aisle: 'PANTRY_SAVORY',
     });
-    await act(admin, id, 'approve', 200);
+    await approve(id, 200);
   });
 
   it('range la file par ancienneté et signale les noms proches', async () => {
@@ -190,6 +201,38 @@ describe('Sas à recettes (e2e)', () => {
     expect(rows[1].similar).toEqual([]);
   });
 
+  it('refuse la décision prise sur une version retirée puis reproposée', async () => {
+    const { id } = await create(alice);
+    await act(alice, id, 'submit', 200);
+    const submittedAt = await seenAt(id);
+    await act(alice, id, 'withdraw', 200);
+    await call(alice, 'patch', `/meals/${id}`, 200, { name: 'Tout autre' });
+    await act(alice, id, 'submit', 200);
+
+    for (const action of ['approve', 'reject']) {
+      await call(admin, 'post', `/meals/${id}/${action}`, 409, {
+        submittedAt,
+        ...(action === 'reject' && { note: 'Non' }),
+      });
+    }
+    await approve(id);
+  });
+
+  // Chaque écriture tient une connexion : en demander une seconde au même pool
+  // les bloquerait toutes dès qu'elles sont plus nombreuses que lui.
+  it('encaisse plus d’écritures simultanées que de connexions', async () => {
+    const { id } = await create(admin);
+    const body = {
+      ingredients: [{ ingredientId: tomato, quantity: 3, unit: 'pièce' }],
+    };
+    const answers = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        send(admin, 'patch', `/meals/${id}`, body),
+      ),
+    );
+    expect(answers.map((r) => r.status)).toEqual(Array(25).fill(200));
+  });
+
   it('limite à 5 les propositions en attente', async () => {
     const ids: string[] = [];
     for (let i = 0; i < 6; i++) ids.push((await create(alice)).id);
@@ -204,9 +247,10 @@ describe('Sas à recettes (e2e)', () => {
     for (let i = 0; i < 5; i++) {
       const { id } = await create(alice);
       await act(alice, id, 'submit', 200);
+      const submittedAt = await seenAt(id);
       const [withdrawn, approved] = await Promise.all([
         send(alice, 'post', `/meals/${id}/withdraw`),
-        send(admin, 'post', `/meals/${id}/approve`),
+        send(admin, 'post', `/meals/${id}/approve`, { submittedAt }),
       ]);
       const [row] = (await db.query(
         'SELECT status, user_id FROM meals WHERE id = $1',
@@ -224,7 +268,7 @@ describe('Sas à recettes (e2e)', () => {
   it('garde la recette publiée et les plannings quand l’auteur part', async () => {
     const { id } = await create(alice);
     await act(alice, id, 'submit', 200);
-    await act(admin, id, 'approve', 200);
+    await approve(id, 200);
     const plan = (await call(bob, 'get', '/plan', 200)) as unknown as {
       slots: { id: string }[];
     };
@@ -241,7 +285,7 @@ describe('Sas à recettes (e2e)', () => {
   it('ne révèle pas l’auteur d’une recette publiée', async () => {
     const { id, userId } = await create(alice);
     await act(alice, id, 'submit', 200);
-    const approved = await act(admin, id, 'approve', 200);
+    const approved = await approve(id, 200);
     const seen = [
       approved,
       await call(bob, 'get', `/meals/${id}`, 200),

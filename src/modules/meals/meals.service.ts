@@ -23,6 +23,7 @@ import { UserRole } from '../users/entities/user.entity';
 import { CreateMealDto } from './dto/create-meal.dto';
 import { MealIngredientDto } from './dto/meal-ingredient.dto';
 import { MealQueryDto } from './dto/meal-query.dto';
+import { RejectMealDto } from './dto/reject-meal.dto';
 import { TagCountDto } from './dto/tag-count.dto';
 import { UpdateMealStateDto } from './dto/update-meal-state.dto';
 import { UpdateMealDto } from './dto/update-meal.dto';
@@ -164,17 +165,20 @@ export class MealsService {
     return this.load(visibleTo(userId, { id }));
   }
 
-  private async load(where: FindOptionsWhere<Meal>[]): Promise<Meal> {
-    const meal = await this.detailed().where(where).getOne();
+  private async load(
+    where: FindOptionsWhere<Meal>[],
+    manager?: EntityManager,
+  ): Promise<Meal> {
+    const meal = await this.detailed(manager).where(where).getOne();
     if (!meal) {
       throw new NotFoundException('Repas introuvable');
     }
     return meal;
   }
 
-  private detailed(): SelectQueryBuilder<Meal> {
-    return this.meals
-      .createQueryBuilder('meal')
+  private detailed(manager = this.meals.manager): SelectQueryBuilder<Meal> {
+    return manager
+      .createQueryBuilder(Meal, 'meal')
       .addSelect('meal.description')
       .leftJoinAndSelect('meal.ingredients', 'mi')
       .leftJoinAndSelect('mi.ingredient', 'ingredient');
@@ -243,7 +247,7 @@ export class MealsService {
         description: dto.description,
         ingredients:
           dto.ingredients &&
-          (await this.buildIngredients(dto.ingredients, userId)),
+          (await this.buildIngredients(dto.ingredients, userId, manager)),
       });
       if (dto.ingredients !== undefined) {
         await reconcilePlans(manager, await planIdsUsingMeal(manager, id));
@@ -291,7 +295,7 @@ export class MealsService {
       if (status !== MealStatus.PRIVATE) {
         throw new ConflictException('Recette déjà proposée');
       }
-      const meal = await this.load([{ id }]);
+      const meal = await this.load([{ id }], manager);
       if (!meal.description || meal.ingredients.length === 0) {
         throw new BadRequestException(
           'Ajoute une préparation et au moins un ingrédient avant de proposer la recette',
@@ -350,9 +354,13 @@ export class MealsService {
   }
 
   /** La recette passe au catalogue et n'appartient plus à son auteur. */
-  async approve(user: AuthUser, id: string): Promise<MealView> {
+  async approve(
+    user: AuthUser,
+    id: string,
+    submittedAt: string,
+  ): Promise<MealView> {
     await this.meals.manager.transaction(async (manager) => {
-      const { userId } = await this.lockPending(manager, { id });
+      const { userId } = await this.lockReviewed(manager, id, submittedAt);
       const personal = await manager.find(MealIngredient, {
         where: { mealId: id, ingredient: { userId: Not(IsNull()) } },
         relations: { ingredient: true },
@@ -373,15 +381,33 @@ export class MealsService {
     return this.findOneFor(user.id, id);
   }
 
-  async reject(id: string, note: string): Promise<void> {
+  async reject(
+    id: string,
+    { note, submittedAt }: RejectMealDto,
+  ): Promise<void> {
     await this.meals.manager.transaction(async (manager) => {
-      await this.lockPending(manager, { id });
+      await this.lockReviewed(manager, id, submittedAt);
       await manager.update(Meal, id, {
         status: MealStatus.PRIVATE,
         submittedAt: null,
         reviewNote: note,
       });
     });
+  }
+
+  /** `submittedAt` lu par l'admin : l'auteur a pu retirer, modifier et reproposer depuis. */
+  private async lockReviewed(
+    manager: EntityManager,
+    id: string,
+    submittedAt: string,
+  ): Promise<Meal> {
+    const meal = await this.lockPending(manager, { id });
+    if (meal.submittedAt?.getTime() !== Date.parse(submittedAt)) {
+      throw new ConflictException(
+        'La recette a changé depuis ta lecture, recharge la page',
+      );
+    }
+    return meal;
   }
 
   private async lockPending(
@@ -427,6 +453,7 @@ export class MealsService {
   private async buildIngredients(
     items: MealIngredientDto[],
     ownerId: string | null,
+    manager = this.meals.manager,
   ): Promise<MealIngredient[]> {
     if (items.length === 0) {
       return [];
@@ -438,7 +465,7 @@ export class MealsService {
         'Un même ingrédient est présent en double dans le repas',
       );
     }
-    const found = await this.ingredients.find({
+    const found = await manager.find(Ingredient, {
       where: usableBy(ownerId, { id: In(uniqueIds) }),
     });
     if (found.length !== uniqueIds.length) {

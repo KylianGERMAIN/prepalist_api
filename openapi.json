@@ -700,6 +700,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveMealDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -2061,9 +2071,27 @@
           "ingredients"
         ]
       },
+      "ApproveMealDto": {
+        "type": "object",
+        "properties": {
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Celui de la file : une recette retirée puis reproposée entre-temps est refusée (409)"
+          }
+        },
+        "required": [
+          "submittedAt"
+        ]
+      },
       "RejectMealDto": {
         "type": "object",
         "properties": {
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Celui de la file : une recette retirée puis reproposée entre-temps est refusée (409)"
+          },
           "note": {
             "type": "string",
             "maxLength": 500,
@@ -2071,6 +2099,7 @@
           }
         },
         "required": [
+          "submittedAt",
           "note"
         ]
       },

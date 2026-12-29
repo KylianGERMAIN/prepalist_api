@@ -21,7 +21,7 @@ describe('MealsService', () => {
     remove: jest.Mock;
     update: jest.Mock;
     createQueryBuilder: jest.Mock;
-    manager: { transaction: jest.Mock };
+    manager: Record<string, unknown>;
   };
   let mealIngredients: { create: jest.Mock };
   let ingredients: { find: jest.Mock; update: jest.Mock };
@@ -35,6 +35,7 @@ describe('MealsService', () => {
   interface DetailQb {
     params: object;
     addSelect: jest.Mock;
+    setLock: jest.Mock;
     leftJoinAndSelect: jest.Mock;
     where: jest.Mock;
     getOne: jest.Mock;
@@ -43,6 +44,7 @@ describe('MealsService', () => {
     const qb: DetailQb = {
       params: {},
       addSelect: jest.fn(() => qb),
+      setLock: jest.fn(() => qb),
       leftJoinAndSelect: jest.fn(() => qb),
       where: jest.fn((conditions: object[]) => {
         [qb.params] = conditions;
@@ -62,20 +64,13 @@ describe('MealsService', () => {
       update: jest.fn(() => Promise.resolve()),
       createQueryBuilder: jest.fn(detailQb),
       manager: {
-        transaction: jest.fn(async (cb: (m: unknown) => unknown) =>
-          cb({
-            createQueryBuilder: () => {
-              const qb = {
-                setLock: () => qb,
-                where: () => qb,
-                getOne: () => meals.findOne() as unknown,
-              };
-              return qb;
-            },
-            save: (_: unknown, x: object) => meals.save(x),
-            delete: meals.remove,
-          }),
+        transaction: jest.fn((cb: (m: unknown) => unknown) =>
+          Promise.resolve(cb(meals.manager)),
         ),
+        createQueryBuilder: () => meals.createQueryBuilder() as unknown,
+        find: (_: unknown, x: object) => ingredients.find(x) as unknown,
+        save: (_: unknown, x: object) => meals.save(x) as unknown,
+        delete: (_: unknown, x: object) => meals.remove(x) as unknown,
       },
     };
     jest.mocked(reconcilePlans).mockClear();
